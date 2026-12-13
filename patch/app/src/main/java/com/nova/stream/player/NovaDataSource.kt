@@ -36,13 +36,12 @@ class NovaDataSource(
             return length
         }
 
-        val torrent = engine.currentTorrent() ?: throw IOException("torrent is not ready")
         transferStarted(dataSpec)
-        val stream = torrent.videoStream
+        val stream = openTorrentStream()
         input = stream
 
         if (dataSpec.position > 0) {
-            runCatching { torrent.setInterestedBytes(dataSpec.position) }
+            runCatching { engine.currentTorrent()?.setInterestedBytes(dataSpec.position) }
             var skipped = 0L
             while (skipped < dataSpec.position) {
                 val step = runCatching { stream.skip(dataSpec.position - skipped) }.getOrDefault(-1L)
@@ -53,6 +52,34 @@ class NovaDataSource(
 
         transferEnded()
         return C.LENGTH_UNSET.toLong()
+    }
+
+    /**
+     * The torrent file only becomes readable once the engine created and prepared it,
+     * so retry for a while instead of failing the first time.
+     */
+    private fun openTorrentStream(): InputStream {
+        var lastError: Exception? = null
+        for (attempt in 0 until 40) {
+            val t = engine.currentTorrent()
+            if (t != null) {
+                try {
+                    val file = t.videoFile
+                    if (file != null && file.exists() && file.length() > 0L) {
+                        runCatching { t.setInterestedBytes(0) }
+                        return t.videoStream
+                    }
+                } catch (e: Exception) {
+                    lastError = e
+                }
+            }
+            try {
+                Thread.sleep(500)
+            } catch (ignored: InterruptedException) {
+                break
+            }
+        }
+        throw IOException("torrent file is not ready", lastError)
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {

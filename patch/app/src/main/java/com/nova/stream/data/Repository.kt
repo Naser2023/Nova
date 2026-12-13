@@ -135,16 +135,17 @@ class Repository(
 
         val hash = s.infoHash
         if (hash != null) {
-            // 1) an external Stremio-compatible streaming server, when one is configured
+            // 1) the engine built into the app — always tried first, so no setup is needed
+            val label = s.title ?: s.behaviorHints?.filename ?: hash
+            if (torrent.start(TorrentEngine.magnet(hash, label, s.sources))) {
+                return Playable.Direct("torrent://$hash", emptyMap())
+            }
+            // 2) an external Stremio-compatible streaming server, only as a fallback
             if (serverUrl.isNotBlank()) {
                 val base = serverUrl.trim().let { if (it.startsWith("http")) it else "http://$it" }.trimEnd('/')
                 val idx = s.fileIdx ?: client.createTorrent(base, hash, s.sources ?: listOf("dht:$hash")) ?: 0
                 return Playable.Direct("$base/$hash/$idx", emptyMap())
             }
-            // 2) the engine built into the app
-            val label = s.title ?: s.behaviorHints?.filename ?: hash
-            val ready = torrent.start(TorrentEngine.magnet(hash, label, s.sources))
-            if (ready) return Playable.Direct("torrent://$hash", emptyMap())
         }
         return Playable.Unsupported
     }

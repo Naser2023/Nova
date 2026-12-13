@@ -28,7 +28,40 @@ jobs:
       - name: Apply patches
         run: |
           if [ -d patch ]; then cp -r patch/. work/Nova/; fi
-          find patch -type f 2>/dev/null || true
+
+      - name: Apply source tweaks
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          base = Path('work/Nova/app/src/main')
+          java = base / 'java/com/nova/stream'
+
+          p = java / 'player/PlayerActivity.kt'
+          s = p.read_text()
+          old = '''        val exo = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))'''
+          new = '''        val novaEngine = (application as NovaApp).container.torrent
+        val novaDataSourceFactory = object : androidx.media3.datasource.DataSource.Factory {
+            override fun createDataSource(): androidx.media3.datasource.DataSource =
+                NovaDataSource(http.createDataSource(), novaEngine)
+        }
+        val exo = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(novaDataSourceFactory))'''
+          assert old in s, 'PlayerActivity pattern not found'
+          p.write_text(s.replace(old, new))
+
+          p = java / 'ui/screens/DetailScreen.kt'
+          s = p.read_text()
+          old = 'val needsServer = s.url == null && s.infoHash != null && s.externalUrl == null && !serverConfigured'
+          assert old in s, 'DetailScreen pattern not found'
+          p.write_text(s.replace(old, 'val needsServer = false'))
+
+          p = base / 'res/values/strings.xml'
+          s = p.read_text()
+          s = s.replace('This source needs a streaming server (see Settings)', 'This source could not be started')
+          p.write_text(s)
+          print('tweaks applied')
+          PY
 
       - uses: actions/setup-java@v4
         with:

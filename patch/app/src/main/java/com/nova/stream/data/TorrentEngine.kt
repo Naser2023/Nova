@@ -9,6 +9,7 @@ import com.github.se_bastiaan.torrentstream.listeners.TorrentListener
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.net.URLDecoder
 import java.net.URLEncoder
 import kotlin.coroutines.resume
 
@@ -31,33 +32,39 @@ class TorrentEngine(context: Context) {
             TorrentOptions.Builder()
                 .saveLocation(storage)
                 .removeFilesAfterStop(false)
-                .maxConnections(60)
+                .maxConnections(80)
                 .autoDownload(true)
                 .build()
         )
         s.addListener(object : TorrentListener {
             override fun onStreamPrepared(torrent: Torrent) {
                 current = torrent
+                lastError = "metadata ok, waiting for pieces"
             }
 
             override fun onStreamStarted(torrent: Torrent) {
                 current = torrent
+                lastError = "downloading first pieces"
             }
 
             override fun onStreamReady(torrent: Torrent) {
                 current = torrent
+                lastError = null
                 val cb = pending
                 pending = null
                 cb?.invoke(true)
             }
 
             override fun onStreamError(torrent: Torrent?, e: Exception?) {
+                lastError = "engine: " + (e?.message ?: e?.javaClass?.simpleName ?: "unknown")
                 val cb = pending
                 pending = null
                 cb?.invoke(false)
             }
 
-            override fun onStreamProgress(torrent: Torrent, status: StreamStatus) = Unit
+            override fun onStreamProgress(torrent: Torrent, status: StreamStatus) {
+                lastError = "peers " + status.seeds + ", buffer " + status.bufferProgress + "%"
+            }
 
             override fun onStreamStopped() = Unit
         })
@@ -66,8 +73,9 @@ class TorrentEngine(context: Context) {
     }
 
     /** Starts the torrent and waits until it is ready to stream. */
-    suspend fun start(magnet: String, timeoutMs: Long = 120_000L): Boolean {
+    suspend fun start(magnet: String, timeoutMs: Long = 60_000L): Boolean {
         val s = ensureStream()
+        lastError = "starting engine"
         val ok = withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine { cont ->
                 pending = { ready -> if (cont.isActive) cont.resume(ready) }
@@ -77,12 +85,17 @@ class TorrentEngine(context: Context) {
                     current = null
                     s.startStream(magnet)
                 }.onFailure {
+                    lastError = "start failed: " + it.message
                     pending = null
                     if (cont.isActive) cont.resume(false)
                 }
             }
         }
-        return ok == true && current != null
+        if (ok == null) {
+            if (lastError == null || lastError == "starting engine") lastError = "no peers found"
+            return false
+        }
+        return ok && current != null
     }
 
     fun currentTorrent(): Torrent? = current
@@ -94,12 +107,18 @@ class TorrentEngine(context: Context) {
     }
 
     companion object {
+        /** Last engine state or error, shown in the app so a failure says why. */
+        @Volatile
+        var lastError: String? = null
+
         private val TRACKERS = listOf(
             "udp://tracker.opentrackr.org:1337/announce",
             "udp://open.demonii.com:1337/announce",
             "udp://tracker.openbittorrent.com:6969/announce",
             "udp://tracker.torrent.eu.org:451/announce",
-            "udp://exodus.desync.com:6969/announce"
+            "udp://exodus.desync.com:6969/announce",
+            "udp://tracker.moeking.me:6969/announce",
+            "udp://open.stealth.si:80/announce"
         )
 
         fun magnet(hash: String, name: String, sources: List<String>?): String {
@@ -110,5 +129,8 @@ class TorrentEngine(context: Context) {
             }
             return "magnet:?xt=urn:btih:$hash&dn=$dn" + trs.joinToString("") { "&tr=$it" }
         }
+
+        @Suppress("unused")
+        fun decode(s: String): String = runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
     }
 }

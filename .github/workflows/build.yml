@@ -48,14 +48,26 @@ jobs:
               '        val exo = ExoPlayer.Builder(this)',
               '            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(novaDataSourceFactory))',
           ])
-          assert old in s, 'PlayerActivity pattern not found'
-          p.write_text(s.replace(old, new))
+          assert old in s, 'PlayerActivity factory pattern not found'
+          s = s.replace(old, new)
+
+          old = 'Toast.makeText(this@PlayerActivity, error.errorCodeName, Toast.LENGTH_LONG).show()'
+          new = 'flashHud(error.errorCodeName + "\\n" + (error.cause?.message ?: "") + "\\n" + (com.nova.stream.data.TorrentEngine.lastError ?: ""))'
+          assert old in s, 'PlayerActivity error pattern not found'
+          s = s.replace(old, new)
+          p.write_text(s)
 
           p = java / 'ui/screens/DetailScreen.kt'
           s = p.read_text()
           old = 'val needsServer = s.url == null && s.infoHash != null && s.externalUrl == null && !serverConfigured'
-          assert old in s, 'DetailScreen pattern not found'
-          p.write_text(s.replace(old, 'val needsServer = false'))
+          assert old in s, 'DetailScreen hint pattern not found'
+          s = s.replace(old, 'val needsServer = false')
+
+          old = 'Toast.makeText(ctx, ctx.getString(R.string.unsupported_stream), Toast.LENGTH_LONG).show()'
+          new = 'Toast.makeText(ctx, ctx.getString(R.string.unsupported_stream) + "\\n" + (com.nova.stream.data.TorrentEngine.lastError ?: "unknown"), Toast.LENGTH_LONG).show()'
+          assert old in s, 'DetailScreen toast pattern not found'
+          s = s.replace(old, new)
+          p.write_text(s)
 
           p = base / 'res/values/strings.xml'
           s = p.read_text()

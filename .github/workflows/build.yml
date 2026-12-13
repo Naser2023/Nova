@@ -25,6 +25,11 @@ jobs:
           mkdir -p work && tar -xJf /tmp/nova.tar.xz -C work
           ls work/Nova
 
+      - name: Apply patches
+        run: |
+          if [ -d patch ]; then cp -r patch/. work/Nova/; fi
+          find patch -type f 2>/dev/null || true
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

@@ -13,8 +13,14 @@ android {
         applicationId = "com.nova.stream"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
+
+        // libtorrent ships a native library for every ABI; phones only need these two,
+        // and dropping the emulator ABIs cuts the APK by about two thirds.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     buildTypes {

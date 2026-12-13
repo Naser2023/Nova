@@ -1,0 +1,49 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify and unpack source
+        run: |
+          cat source/c00.b64 source/c01.b64 source/c02.b64 source/c03.b64 source/c04.b64 source/c05.b64 > /tmp/n.b64
+          base64 -d /tmp/n.b64 > /tmp/nova.tar.xz
+          echo "47d130b88f761485afda002580acbed16eb3df64a86e256f754c532c9fe60384  /tmp/nova.tar.xz" | sha256sum -c -
+          mkdir -p work && tar -xJf /tmp/nova.tar.xz -C work
+          ls work/Nova
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build debug APK
+        run: gradle -p work/Nova assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-apk
+          path: work/Nova/app/build/outputs/apk/debug/*.apk
+
+      - name: Publish release with the APK
+        if: hashFiles('work/Nova/app/build/outputs/apk/debug/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${GITHUB_RUN_NUMBER}" --title "Nova build ${GITHUB_RUN_NUMBER}" --notes "APK built from source" work/Nova/app/build/outputs/apk/debug/*.apk

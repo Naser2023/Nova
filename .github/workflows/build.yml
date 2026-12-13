@@ -38,15 +38,16 @@ jobs:
 
           p = java / 'player/PlayerActivity.kt'
           s = p.read_text()
-          old = '''        val exo = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))'''
-          new = '''        val novaEngine = (application as NovaApp).container.torrent
-        val novaDataSourceFactory = object : androidx.media3.datasource.DataSource.Factory {
-            override fun createDataSource(): androidx.media3.datasource.DataSource =
-                NovaDataSource(http.createDataSource(), novaEngine)
-        }
-        val exo = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(novaDataSourceFactory))'''
+          old = 'val exo = ExoPlayer.Builder(this)\n            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))'
+          new = '\n'.join([
+              '        val novaEngine = (application as NovaApp).container.torrent',
+              '        val novaDataSourceFactory = object : androidx.media3.datasource.DataSource.Factory {',
+              '            override fun createDataSource(): androidx.media3.datasource.DataSource =',
+              '                NovaDataSource(http.createDataSource(), novaEngine)',
+              '        }',
+              '        val exo = ExoPlayer.Builder(this)',
+              '            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(novaDataSourceFactory))',
+          ])
           assert old in s, 'PlayerActivity pattern not found'
           p.write_text(s.replace(old, new))
 

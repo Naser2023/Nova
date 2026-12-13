@@ -9,14 +9,12 @@ import com.github.se_bastiaan.torrentstream.listeners.TorrentListener
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.net.URLDecoder
 import java.net.URLEncoder
 import kotlin.coroutines.resume
 
 /**
  * Torrent playback inside the app: the magnet is downloaded by an embedded engine
  * (libtorrent4j), and the player reads the video through [Torrent.getVideoStream].
- * No external streaming server needed.
  */
 class TorrentEngine(context: Context) {
 
@@ -32,7 +30,9 @@ class TorrentEngine(context: Context) {
             TorrentOptions.Builder()
                 .saveLocation(storage)
                 .removeFilesAfterStop(false)
-                .maxConnections(80)
+                .maxConnections(100)
+                .maxActiveDHT(120)
+                .prepareSize(5L * 1024L * 1024L)
                 .autoDownload(true)
                 .build()
         )
@@ -63,7 +63,7 @@ class TorrentEngine(context: Context) {
             }
 
             override fun onStreamProgress(torrent: Torrent, status: StreamStatus) {
-                lastError = "peers " + status.seeds + ", buffer " + status.bufferProgress + "%"
+                lastError = "peers " + status.seeds + " · buffer " + status.bufferProgress + "% · " + status.downloadSpeed / 1024 + " KB/s"
             }
 
             override fun onStreamStopped() = Unit
@@ -73,7 +73,7 @@ class TorrentEngine(context: Context) {
     }
 
     /** Starts the torrent and waits until it is ready to stream. */
-    suspend fun start(magnet: String, timeoutMs: Long = 60_000L): Boolean {
+    suspend fun start(magnet: String, timeoutMs: Long = 45_000L): Boolean {
         val s = ensureStream()
         lastError = "starting engine"
         val ok = withTimeoutOrNull(timeoutMs) {
@@ -92,7 +92,7 @@ class TorrentEngine(context: Context) {
             }
         }
         if (ok == null) {
-            if (lastError == null || lastError == "starting engine") lastError = "no peers found"
+            if (lastError == null || lastError == "starting engine") lastError = "no peers found in 45s"
             return false
         }
         return ok && current != null
@@ -121,16 +121,22 @@ class TorrentEngine(context: Context) {
             "udp://open.stealth.si:80/announce"
         )
 
+        /** Stremio add-ons list hints as "tracker:<url>" and "dht:<hash>"; only real urls become trackers. */
         fun magnet(hash: String, name: String, sources: List<String>?): String {
             val dn = runCatching { URLEncoder.encode(name.take(80), "UTF-8") }.getOrDefault(hash)
-            val extra = (sources ?: emptyList()).filter { it.isNotBlank() }
-            val trs = (extra + TRACKERS).mapNotNull { t ->
-                runCatching { URLEncoder.encode(t.trim(), "UTF-8") }.getOrNull()
+            val fromAddon = (sources ?: emptyList()).mapNotNull { raw ->
+                val t = raw.trim()
+                when {
+                    t.startsWith("tracker:", true) -> t.substringAfter("tracker:").trim()
+                    t.startsWith("udp://", true) || t.startsWith("http://", true) ||
+                        t.startsWith("https://", true) || t.startsWith("ws://", true) -> t
+                    else -> null
+                }
+            }
+            val trs = (fromAddon + TRACKERS).distinct().mapNotNull { t ->
+                runCatching { URLEncoder.encode(t, "UTF-8") }.getOrNull()
             }
             return "magnet:?xt=urn:btih:$hash&dn=$dn" + trs.joinToString("") { "&tr=$it" }
         }
-
-        @Suppress("unused")
-        fun decode(s: String): String = runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
     }
 }

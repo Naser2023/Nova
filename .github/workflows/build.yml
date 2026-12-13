@@ -36,7 +36,7 @@ jobs:
           base = Path('work/Nova/app/src/main')
           java = base / 'java/com/nova/stream'
 
-          # 1. player: torrent data source
+          # ---- player: torrent data source + error on screen ----
           p = java / 'player/PlayerActivity.kt'
           s = p.read_text()
           old = 'val exo = ExoPlayer.Builder(this)\n            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))'
@@ -57,14 +57,44 @@ jobs:
           s = s.replace(old, new)
           p.write_text(s)
 
-          # 2. detail screen: hint text + instrumented source pick
+          # ---- detail screen ----
           p = java / 'ui/screens/DetailScreen.kt'
           s = p.read_text()
+
           old = 'val needsServer = s.url == null && s.infoHash != null && s.externalUrl == null && !serverConfigured'
           assert old in s, 'hint anchor missing'
           s = s.replace(old, 'val needsServer = false')
 
+          old = '    var preparing by remember { mutableStateOf(false) }'
+          new = '    var preparing by remember { mutableStateOf(false) }\n    var engineStatus by remember { mutableStateOf("") }'
+          assert old in s, 'preparing state anchor missing'
+          s = s.replace(old, new)
+
+          old = '            preparing = preparing,'
+          new = '            preparing = preparing,\n            status = engineStatus,'
+          assert old in s, 'sheet call anchor missing'
+          s = s.replace(old, new)
+
+          old = '    preparing: Boolean,\n    serverConfigured: Boolean,'
+          new = '    preparing: Boolean,\n    status: String,\n    serverConfigured: Boolean,'
+          assert old in s, 'sheet signature anchor missing'
+          s = s.replace(old, new)
+
           old = '\n'.join([
+              '                    if (loading || preparing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = NovaColors.Teal)',
+              '                }',
+              '            }',
+          ])
+          new = '\n'.join([
+              '                    if (loading || preparing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = NovaColors.Teal)',
+              '                }',
+              '                if (preparing && status.isNotEmpty()) Text(status, color = NovaColors.Teal, style = MaterialTheme.typography.labelSmall)',
+              '            }',
+          ])
+          assert old in s, 'sheet spinner anchor missing'
+          s = s.replace(old, new)
+
+          old_lines = [
               '    fun onPickStream(s: Stream) {',
               '        if (preparing) return',
               '        scope.launch {',
@@ -83,16 +113,22 @@ jobs:
               '            preparing = false',
               '        }',
               '    }',
-          ])
-          new = '\n'.join([
+          ]
+          new_lines = [
               '    fun onPickStream(s: Stream) {',
-              '        Toast.makeText(ctx, "tap: " + (s.title ?: s.infoHash ?: "?") , Toast.LENGTH_SHORT).show()',
+              '        Toast.makeText(ctx, "tap: " + (s.title ?: s.infoHash ?: "?"), Toast.LENGTH_SHORT).show()',
               '        if (preparing) {',
-              '            Toast.makeText(ctx, "busy, still working", Toast.LENGTH_SHORT).show()',
+              '            Toast.makeText(ctx, "busy: " + (com.nova.stream.data.TorrentEngine.lastError ?: ""), Toast.LENGTH_SHORT).show()',
               '            return',
               '        }',
               '        scope.launch {',
               '            preparing = true',
+              '            val ticker = launch {',
+              '                while (true) {',
+              '                    engineStatus = com.nova.stream.data.TorrentEngine.lastError ?: ""',
+              '                    kotlinx.coroutines.delay(500)',
+              '                }',
+              '            }',
               '            try {',
               '                when (val r = vm.prepare(s, meta, pendingVideo)) {',
               '                    is PrepareResult.Ready -> {',
@@ -109,19 +145,21 @@ jobs:
               '                android.util.Log.e("Nova", "prepare failed", t)',
               '                Toast.makeText(ctx, "ERR " + t.javaClass.simpleName + ": " + (t.message ?: ""), Toast.LENGTH_LONG).show()',
               '            } finally {',
+              '                ticker.cancel()',
               '                preparing = false',
               '            }',
               '        }',
               '    }',
-          ])
+          ]
+          old = '\n'.join(old_lines)
+          new = '\n'.join(new_lines)
           assert old in s, 'onPickStream anchor missing'
           s = s.replace(old, new)
           p.write_text(s)
 
-          # 3. resources
           p = base / 'res/values/strings.xml'
           s = p.read_text()
-          s = s.replace('This source needs a streaming server (see Settings)', 'This source could not be started')
+          s = s.replace('This source needs a streaming server (see Settings)', 'choose another source?')
           p.write_text(s)
           print('tweaks applied')
           PY

@@ -13,8 +13,8 @@ android {
         applicationId = "com.nova.stream"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
 
     buildTypes {
@@ -54,11 +54,11 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
+    implementation("androidx.media3:media3-datasource:$media3")
     implementation("androidx.media3:media3-ui:$media3")
 
-    // Embedded torrent streaming: runs a local HTTP server so infoHash sources
-    // play without a separate Stremio streaming server.
-    implementation("com.github.se-bastiaan:TorrentStream-Android:2.5.0")
+    // Embedded torrent streaming (libtorrent4j based), from jitpack.
+    implementation("com.github.TorrentStream:TorrentStream-Android:2.8.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

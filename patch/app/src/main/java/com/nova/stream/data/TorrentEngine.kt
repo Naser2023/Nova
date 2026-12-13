@@ -14,15 +14,15 @@ import kotlin.coroutines.resume
 
 /**
  * Torrent playback inside the app: the magnet is downloaded by an embedded engine
- * that serves it on 127.0.0.1, so the player gets a normal http url. No external
- * streaming server needed.
+ * (libtorrent4j), and the player reads the video through [Torrent.getVideoStream].
+ * No external streaming server needed.
  */
 class TorrentEngine(context: Context) {
 
     private val storage = File(context.getExternalFilesDir(null) ?: context.filesDir, "torrents")
     private var stream: TorrentStream? = null
-    private var pending: ((String?) -> Unit)? = null
-    private var currentMagnet: String? = null
+    private var current: Torrent? = null
+    private var pending: ((Boolean) -> Unit)? = null
 
     private fun ensureStream(): TorrentStream {
         stream?.let { return it }
@@ -32,57 +32,64 @@ class TorrentEngine(context: Context) {
                 .saveLocation(storage)
                 .removeFilesAfterStop(false)
                 .maxConnections(60)
+                .autoDownload(true)
                 .build()
         )
         s.addListener(object : TorrentListener {
-            override fun onStreamPrepared(torrent: Torrent) = Unit
-            override fun onStreamStarted(torrent: Torrent) = Unit
+            override fun onStreamPrepared(torrent: Torrent) {
+                current = torrent
+            }
+
+            override fun onStreamStarted(torrent: Torrent) {
+                current = torrent
+            }
 
             override fun onStreamReady(torrent: Torrent) {
+                current = torrent
                 val cb = pending
                 pending = null
-                cb?.invoke(torrent.streamUrl)
+                cb?.invoke(true)
             }
 
-            override fun onStreamError(e: Exception) {
+            override fun onStreamError(torrent: Torrent?, e: Exception?) {
                 val cb = pending
                 pending = null
-                cb?.invoke(null)
+                cb?.invoke(false)
             }
 
-            override fun onDownloadProgress(status: StreamStatus) = Unit
-            override fun onDownloadComplete(torrent: Torrent) = Unit
+            override fun onStreamProgress(torrent: Torrent, status: StreamStatus) = Unit
+
+            override fun onStreamStopped() = Unit
         })
         stream = s
         return s
     }
 
-    /** Waits for the local stream url, or null when it cannot start in time. */
-    suspend fun localUrl(magnet: String, timeoutMs: Long = 90_000L): String? = withTimeoutOrNull(timeoutMs) {
-        suspendCancellableCoroutine { cont ->
-            val s = ensureStream()
-            pending = { url -> if (cont.isActive) cont.resume(url) }
-            cont.invokeOnCancellation { pending = null }
-            if (currentMagnet == magnet && s.isStreaming == true) {
-                // already running this magnet; the listener will fire again on ready
-                pending = null
-                if (cont.isActive) cont.resume(null)
-            } else {
+    /** Starts the torrent and waits until it is ready to stream. */
+    suspend fun start(magnet: String, timeoutMs: Long = 120_000L): Boolean {
+        val s = ensureStream()
+        val ok = withTimeoutOrNull(timeoutMs) {
+            suspendCancellableCoroutine { cont ->
+                pending = { ready -> if (cont.isActive) cont.resume(ready) }
+                cont.invokeOnCancellation { pending = null }
                 runCatching {
                     s.stopStream()
+                    current = null
                     s.startStream(magnet)
-                    currentMagnet = magnet
                 }.onFailure {
                     pending = null
-                    if (cont.isActive) cont.resume(null)
+                    if (cont.isActive) cont.resume(false)
                 }
             }
         }
+        return ok == true && current != null
     }
+
+    fun currentTorrent(): Torrent? = current
 
     fun stop() {
         pending = null
-        currentMagnet = null
+        current = null
         runCatching { stream?.stopStream() }
     }
 

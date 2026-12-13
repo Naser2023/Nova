@@ -143,8 +143,8 @@ class Repository(
             }
             // 2) the engine built into the app
             val label = s.title ?: s.behaviorHints?.filename ?: hash
-            val local = torrent.localUrl(TorrentEngine.magnet(hash, label, s.sources))
-            if (local != null) return Playable.Direct(local, emptyMap())
+            val ready = torrent.start(TorrentEngine.magnet(hash, label, s.sources))
+            if (ready) return Playable.Direct("torrent://$hash", emptyMap())
         }
         return Playable.Unsupported
     }

@@ -36,7 +36,6 @@ jobs:
           base = Path('work/Nova/app/src/main')
           java = base / 'java/com/nova/stream'
 
-          # ---- player: torrent data source + error on screen ----
           p = java / 'player/PlayerActivity.kt'
           s = p.read_text()
           old = 'val exo = ExoPlayer.Builder(this)\n            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))'
@@ -57,7 +56,6 @@ jobs:
           s = s.replace(old, new)
           p.write_text(s)
 
-          # ---- detail screen ----
           p = java / 'ui/screens/DetailScreen.kt'
           s = p.read_text()
 
@@ -179,17 +177,17 @@ jobs:
           [ -x "$SM" ] || SM=$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
           yes | "$SM" --licenses > /dev/null 2>&1 || true
 
-      - name: Build debug APK
-        run: gradle -p work/Nova assembleDebug --no-daemon --stacktrace
+      - name: Build release APK
+        run: gradle -p work/Nova assembleRelease --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: nova-apk
-          path: work/Nova/app/build/outputs/apk/debug/*.apk
+          path: work/Nova/app/build/outputs/apk/release/*.apk
 
       - name: Publish release with the APK
-        if: hashFiles('work/Nova/app/build/outputs/apk/debug/*.apk') != ''
+        if: hashFiles('work/Nova/app/build/outputs/apk/release/*.apk') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${GITHUB_RUN_NUMBER}" --title "Nova build ${GITHUB_RUN_NUMBER}" --notes "APK built from source" work/Nova/app/build/outputs/apk/debug/*.apk
+          gh release create "build-${GITHUB_RUN_NUMBER}" --title "Nova build ${GITHUB_RUN_NUMBER}" --notes "release APK built from source" work/Nova/app/build/outputs/apk/release/*.apk

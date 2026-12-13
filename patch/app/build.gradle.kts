@@ -13,11 +13,9 @@ android {
         applicationId = "com.nova.stream"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.3.1"
 
-        // libtorrent ships a native library for every ABI; phones only need these two,
-        // and dropping the emulator ABIs cuts the APK by about two thirds.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
@@ -63,7 +61,6 @@ dependencies {
     implementation("androidx.media3:media3-datasource:$media3")
     implementation("androidx.media3:media3-ui:$media3")
 
-    // Embedded torrent streaming (libtorrent4j based), from jitpack.
     implementation("com.github.TorrentStream:TorrentStream-Android:2.8.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")

@@ -36,6 +36,7 @@ jobs:
           base = Path('work/Nova/app/src/main')
           java = base / 'java/com/nova/stream'
 
+          # 1. player: torrent data source
           p = java / 'player/PlayerActivity.kt'
           s = p.read_text()
           old = 'val exo = ExoPlayer.Builder(this)\n            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))'
@@ -48,27 +49,76 @@ jobs:
               '        val exo = ExoPlayer.Builder(this)',
               '            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(novaDataSourceFactory))',
           ])
-          assert old in s, 'PlayerActivity factory pattern not found'
+          assert old in s, 'player factory anchor missing'
           s = s.replace(old, new)
-
           old = 'Toast.makeText(this@PlayerActivity, error.errorCodeName, Toast.LENGTH_LONG).show()'
           new = 'flashHud(error.errorCodeName + "\\n" + (error.cause?.message ?: "") + "\\n" + (com.nova.stream.data.TorrentEngine.lastError ?: ""))'
-          assert old in s, 'PlayerActivity error pattern not found'
+          assert old in s, 'player error anchor missing'
           s = s.replace(old, new)
           p.write_text(s)
 
+          # 2. detail screen: hint text + instrumented source pick
           p = java / 'ui/screens/DetailScreen.kt'
           s = p.read_text()
           old = 'val needsServer = s.url == null && s.infoHash != null && s.externalUrl == null && !serverConfigured'
-          assert old in s, 'DetailScreen hint pattern not found'
+          assert old in s, 'hint anchor missing'
           s = s.replace(old, 'val needsServer = false')
 
-          old = 'Toast.makeText(ctx, ctx.getString(R.string.unsupported_stream), Toast.LENGTH_LONG).show()'
-          new = 'Toast.makeText(ctx, ctx.getString(R.string.unsupported_stream) + "\\n" + (com.nova.stream.data.TorrentEngine.lastError ?: "unknown"), Toast.LENGTH_LONG).show()'
-          assert old in s, 'DetailScreen toast pattern not found'
+          old = '\n'.join([
+              '    fun onPickStream(s: Stream) {',
+              '        if (preparing) return',
+              '        scope.launch {',
+              '            preparing = true',
+              '            when (val r = vm.prepare(s, meta, pendingVideo)) {',
+              '                is PrepareResult.Ready -> {',
+              '                    ctx.startActivity(PlayerActivity.intent(ctx, r.request))',
+              '                    vm.closeStreams()',
+              '                }',
+              '                is PrepareResult.External -> {',
+              '                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))',
+              '                }',
+              '                PrepareResult.Unsupported ->',
+              '                    Toast.makeText(ctx, ctx.getString(R.string.unsupported_stream), Toast.LENGTH_LONG).show()',
+              '            }',
+              '            preparing = false',
+              '        }',
+              '    }',
+          ])
+          new = '\n'.join([
+              '    fun onPickStream(s: Stream) {',
+              '        Toast.makeText(ctx, "tap: " + (s.title ?: s.infoHash ?: "?") , Toast.LENGTH_SHORT).show()',
+              '        if (preparing) {',
+              '            Toast.makeText(ctx, "busy, still working", Toast.LENGTH_SHORT).show()',
+              '            return',
+              '        }',
+              '        scope.launch {',
+              '            preparing = true',
+              '            try {',
+              '                when (val r = vm.prepare(s, meta, pendingVideo)) {',
+              '                    is PrepareResult.Ready -> {',
+              '                        ctx.startActivity(PlayerActivity.intent(ctx, r.request))',
+              '                        vm.closeStreams()',
+              '                    }',
+              '                    is PrepareResult.External -> {',
+              '                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))',
+              '                    }',
+              '                    PrepareResult.Unsupported ->',
+              '                        Toast.makeText(ctx, ctx.getString(R.string.unsupported_stream) + " | " + (com.nova.stream.data.TorrentEngine.lastError ?: "no detail"), Toast.LENGTH_LONG).show()',
+              '                }',
+              '            } catch (t: Throwable) {',
+              '                android.util.Log.e("Nova", "prepare failed", t)',
+              '                Toast.makeText(ctx, "ERR " + t.javaClass.simpleName + ": " + (t.message ?: ""), Toast.LENGTH_LONG).show()',
+              '            } finally {',
+              '                preparing = false',
+              '            }',
+              '        }',
+              '    }',
+          ])
+          assert old in s, 'onPickStream anchor missing'
           s = s.replace(old, new)
           p.write_text(s)
 
+          # 3. resources
           p = base / 'res/values/strings.xml'
           s = p.read_text()
           s = s.replace('This source needs a streaming server (see Settings)', 'This source could not be started')

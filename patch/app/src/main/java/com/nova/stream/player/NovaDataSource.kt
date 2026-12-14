@@ -37,37 +37,28 @@ class NovaDataSource(
         }
 
         transferStarted(dataSpec)
-        val stream = openTorrentStream()
+        val stream = openTorrentStream(dataSpec.position)
         input = stream
-
-        if (dataSpec.position > 0) {
-            runCatching { engine.currentTorrent()?.setInterestedBytes(dataSpec.position) }
-            var skipped = 0L
-            while (skipped < dataSpec.position) {
-                val step = runCatching { stream.skip(dataSpec.position - skipped) }.getOrDefault(-1L)
-                if (step <= 0L) break
-                skipped += step
-            }
-        }
 
         transferEnded()
         return C.LENGTH_UNSET.toLong()
     }
 
     /**
-     * The torrent file only becomes readable once the engine created and prepared it,
-     * so retry for a while instead of failing the first time.
+     * The reader must not start on a file whose bytes are not there yet: ExoPlayer would
+     * parse zeros and fail. Wait for the piece that covers the requested byte.
      */
-    private fun openTorrentStream(): InputStream {
+    private fun openTorrentStream(position: Long): InputStream {
         var lastError: Exception? = null
-        for (attempt in 0 until 40) {
+        for (attempt in 0 until 120) {
             val t = engine.currentTorrent()
             if (t != null) {
                 try {
-                    val file = t.videoFile
-                    if (file != null && file.exists() && file.length() > 0L) {
-                        runCatching { t.setInterestedBytes(0) }
-                        return t.videoStream
+                    runCatching { t.setInterestedBytes(position) }
+                    if (t.hasBytes(position)) {
+                        val stream = t.videoStream
+                        if (position > 0) skipTo(stream, position)
+                        return stream
                     }
                 } catch (e: Exception) {
                     lastError = e
@@ -79,13 +70,26 @@ class NovaDataSource(
                 break
             }
         }
-        throw IOException("torrent file is not ready", lastError)
+        throw IOException("torrent bytes are not available yet", lastError)
+    }
+
+    private fun skipTo(stream: InputStream, position: Long) {
+        var skipped = 0L
+        while (skipped < position) {
+            val step = runCatching { stream.skip(position - skipped) }.getOrDefault(-1L)
+            if (step <= 0L) break
+            skipped += step
+        }
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (!torrentMode) return fallback.read(buffer, offset, length)
         val stream = input ?: return C.RESULT_END_OF_INPUT
-        val read = stream.read(buffer, offset, length)
+        val read = try {
+            stream.read(buffer, offset, length)
+        } catch (e: IllegalStateException) {
+            throw IOException("torrent read failed", e)
+        }
         return if (read == -1) C.RESULT_END_OF_INPUT else read
     }
 

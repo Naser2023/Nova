@@ -27,6 +27,18 @@ jobs:
           ls work
           printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > work/gradle.properties
 
+      - name: Align libtorrent4j 2.x API
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('work/app/src/main/java/app/tumio/Torrent.kt')
+          s = p.read_text()
+          s = s.replace('sm.find(Sha1Hash(hash))', 'sm.find(Sha1Hash.parseHex(hash.lowercase()))')
+          s = s.replace('Priority.FOUR', 'Priority.DEFAULT')
+          p.write_text(s)
+          print('torrent API aligned')
+          PY
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

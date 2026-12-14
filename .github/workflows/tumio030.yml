@@ -23,11 +23,16 @@ jobs:
         run: |
           mkdir -p work
           python3 - <<'PY'
-          import base64, io, lzma, tarfile
+          import base64, io, lzma, re, tarfile
           from pathlib import Path
           raw = ''
           for i in (1, 2, 3):
-              raw += Path('t030/p%d.b64' % i).read_text().strip()
+              part = Path('t030/p%d.b64' % i).read_text()
+              cleaned = re.sub(r'\\s+', '', part)
+              if len(cleaned) != len(part):
+                  print('chunk %d: removed %d whitespace chars' % (i, len(part) - len(cleaned)))
+              raw += cleaned
+          print('total b64 chars', len(raw))
           data = lzma.decompress(base64.b64decode(raw))
           tarfile.open(fileobj=io.BytesIO(data)).extractall('work')
           print(sorted(p.name for p in Path('work').iterdir()))
@@ -68,4 +73,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "tumio030-${GITHUB_RUN_NUMBER}" --title "Tumio 0.3.0 build ${GITHUB_RUN_NUMBER}" --notes "Tumio 0.3.0: full Arabic UI, embedded torrent engine, rotate/quality/subtitle controls" dist/*.apk
+          gh release create "tumio030-${GITHUB_RUN_NUMBER}" --title "Tumio 0.3.0 build ${GITHUB_RUN_NUMBER}" --notes "Tumio 0.3.0: Arabic UI, embedded torrent engine, rotate/quality/subtitle controls" dist/*.apk

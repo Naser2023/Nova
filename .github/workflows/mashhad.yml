@@ -23,90 +23,8 @@ jobs:
         run: |
           mkdir -p workm
           base64 -d mashhad/src.b64 | gunzip | tar -xz -C workm
-          base64 -d mashhad/mo.b64 | gunzip | tar -xz -C workm
-          base64 -d mashhad/mo3.b64 | gunzip | tar -xz -C workm
-          rm -f workm/app/src/main/res/drawable/tv_banner.xml
+          ls workm
           printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > workm/gradle.properties
-
-      - name: Wire the torrent engine
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          root = Path('workm')
-
-          p = root / 'settings.gradle.kts'
-          s = p.read_text()
-          old = 'mavenCentral()\n    }'
-          new = 'mavenCentral()\n        maven { url = uri("https://jitpack.io") }\n    }'
-          assert old in s, 'settings anchor missing'
-          p.write_text(s.replace(old, new, 1))
-
-          p = root / 'app/build.gradle.kts'
-          s = p.read_text()
-          old = 'dependencies {'
-          new = 'dependencies {\n    implementation("com.github.TorrentStream:TorrentStream-Android:3.0.0")'
-          assert old in s, 'dependencies anchor missing'
-          p.write_text(s.replace(old, new, 1))
-
-          p = root / 'app/src/main/java/com/mashhad/app/ui/Player.kt'
-          s = p.read_text()
-          old = 'ExoPlayer.Builder(context)\n            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))'
-          new = '\n'.join([
-              '        val mashhadInner = DefaultDataSource.Factory(context, http)',
-              '        val mashhadFactory = object : androidx.media3.datasource.DataSource.Factory {',
-              '            override fun createDataSource(): androidx.media3.datasource.DataSource =',
-              '                com.mashhad.app.core.TorrentAwareDataSource(',
-              '                    mashhadInner.createDataSource(),',
-              '                    com.mashhad.app.core.TorrentEngine.get(context),',
-              '                )',
-              '        }',
-              '        ExoPlayer.Builder(context)',
-              '            .setMediaSourceFactory(DefaultMediaSourceFactory(mashhadFactory))',
-          ])
-          assert old in s, 'player factory anchor missing'
-          s = s.replace(old, new, 1)
-          old = 'MediaItem.Builder().setUri(stream.url).setSubtitleConfigurations(configs).build(),'
-          new = 'MediaItem.Builder().setUri(if (stream.url.startsWith("http")) stream.url else "torrent://" + stream.infoHash).setSubtitleConfigurations(configs).build(),'
-          assert old in s, 'player uri anchor missing'
-          s = s.replace(old, new, 1)
-          p.write_text(s)
-
-          p = root / 'app/src/main/java/com/mashhad/app/ui/Details.kt'
-          s = p.read_text()
-          old = 'import android.widget.Toast'
-          assert old in s, 'details import anchor missing'
-          s = s.replace(old, 'import android.widget.Toast\nimport kotlinx.coroutines.launch', 1)
-          old = '\n'.join([
-              '                    if (stream.url.startsWith("http")) {',
-              '                        vm.open(Screen.Player(screen.item, screen.videoId, stream))',
-              '                    } else {',
-              '                        openOutside(context, stream)',
-              '                    }',
-          ])
-          new = '\n'.join([
-              '                    if (stream.url.startsWith("http")) {',
-              '                        vm.open(Screen.Player(screen.item, screen.videoId, stream))',
-              '                    } else if (stream.infoHash.isNotEmpty()) {',
-              '                        Toast.makeText(context, "جاري تجهيز التورنت…", Toast.LENGTH_SHORT).show()',
-              '                        kotlinx.coroutines.MainScope().launch {',
-              '                            val label = if (stream.title.isNotEmpty()) stream.title else stream.name',
-              '                            val ok = com.mashhad.app.core.TorrentEngine.get(context)',
-              '                                .start(com.mashhad.app.core.TorrentEngine.magnet(stream.infoHash, label, stream.trackers))',
-              '                            if (ok) {',
-              '                                vm.open(Screen.Player(screen.item, screen.videoId, stream))',
-              '                            } else {',
-              '                                Toast.makeText(context, "التورنت ما بداش: " + (com.mashhad.app.core.TorrentEngine.lastError ?: ""), Toast.LENGTH_LONG).show()',
-              '                            }',
-              '                        }',
-              '                    } else {',
-              '                        openOutside(context, stream)',
-              '                    }',
-          ])
-          assert old in s, 'details click anchor missing'
-          s = s.replace(old, new, 1)
-          p.write_text(s)
-          print('tweaks applied')
-          PY
 
       - uses: actions/setup-java@v4
         with:
@@ -136,4 +54,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "mashhad-${GITHUB_RUN_NUMBER}" --title "Mashhad build ${GITHUB_RUN_NUMBER}" --notes "Mashhad APK with the built-in torrent engine" workm/app/build/outputs/apk/release/*.apk
+          gh release create "mashhad-${GITHUB_RUN_NUMBER}" --title "Mashhad build ${GITHUB_RUN_NUMBER}" --notes "Mashhad APK with the embedded torrent engine" workm/app/build/outputs/apk/release/*.apk

@@ -1,0 +1,57 @@
+name: Build Mashhad
+
+on:
+  push:
+    paths:
+      - 'mashhad/**'
+      - '.github/workflows/mashhad.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack project
+        run: |
+          mkdir -p workm
+          base64 -d mashhad/src.b64 | gunzip | tar -xz -C workm
+          ls workm
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > workm/gradle.properties
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Accept SDK licenses
+        run: |
+          SM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SM" ] || SM=$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+
+      - name: Build release APK
+        run: gradle -p workm assembleRelease --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mashhad-apk
+          path: workm/app/build/outputs/apk/release/*.apk
+
+      - name: Publish release with the APK
+        if: hashFiles('workm/app/build/outputs/apk/release/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "mashhad-${GITHUB_RUN_NUMBER}" --title "Mashhad build ${GITHUB_RUN_NUMBER}" --notes "Mashhad APK built from source" workm/app/build/outputs/apk/release/*.apk

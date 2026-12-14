@@ -83,11 +83,10 @@ class TorrentEngine(context: Context) {
                 if (t != null) {
                     val line = runCatching {
                         val st = t.torrentHandle.status()
-                        "peers " + st.numPeers + " · seeds " + st.numSeeds + " · " +
-                            (st.downloadRate / 1024) + " KB/s · " + (st.progress() * 100).toInt() + "%"
+                        "peers " + st.numPeers() + " · seeds " + st.numSeeds() + " · " +
+                            (st.downloadRate() / 1024) + " KB/s · " + (st.progress() * 100).toInt() + "%"
                     }.getOrElse { "status unavailable: " + it.message }
-                    if (pending != null || lastError == "ready") lastError = line
-                    else if (lastError?.startsWith("metadata") == true || lastError?.startsWith("download") == true || lastError?.startsWith("peers") == true || lastError?.startsWith("status") == true) lastError = line
+                    lastError = line
                 }
                 try {
                     Thread.sleep(2000)
@@ -122,7 +121,7 @@ class TorrentEngine(context: Context) {
             lastError = if (t == null) "no metadata in 120s (peers never answered)"
             else "stalled: " + runCatching {
                 val st = t.torrentHandle.status()
-                "peers " + st.numPeers + ", rate " + (st.downloadRate / 1024) + " KB/s"
+                "peers " + st.numPeers() + ", rate " + (st.downloadRate() / 1024) + " KB/s"
             }.getOrDefault("unknown")
             return false
         }

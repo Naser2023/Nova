@@ -31,9 +31,10 @@ jobs:
       - name: Apply his fixed files
         run: |
           base64 -d over/over.b64 | gunzip | tar -xz -C work/Nova
-          echo "--- engine dependency ---"
+          base64 -d over/over2.b64 | gunzip | tar -xz -C work/Nova
+          echo "--- engine ---"
           grep -n "jlibtorrent\|frostwire" work/Nova/app/build.gradle.kts work/Nova/settings.gradle.kts || true
-          ls work/Nova/app/src/main/java/com/nova/stream/player
+          grep -n "PREPARE_BYTES =" work/Nova/app/src/main/java/com/nova/stream/data/TorrentEngine.kt
 
       - uses: actions/setup-java@v4
         with:

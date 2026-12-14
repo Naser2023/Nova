@@ -24,6 +24,7 @@ jobs:
           mkdir -p work
           base64 -d tumio/src.b64 | gunzip | tar -xz -C work
           base64 -d tumio/patch2.b64 | gunzip | tar -xz -C work
+          base64 -d tumio/patch3.b64 | gunzip | tar -xz -C work
           ls work
           printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > work/gradle.properties
 
@@ -73,4 +74,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "tumio-${GITHUB_RUN_NUMBER}" --title "Tumio build ${GITHUB_RUN_NUMBER}" --notes "Tumio with embedded torrents, VLC button and quality picker" dist/*.apk
+          gh release create "tumio-${GITHUB_RUN_NUMBER}" --title "Tumio build ${GITHUB_RUN_NUMBER}" --notes "Tumio: torrents, quality, subtitles, rotate, VLC" dist/*.apk

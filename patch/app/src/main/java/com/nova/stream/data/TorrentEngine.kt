@@ -22,6 +22,7 @@ class TorrentEngine(context: Context) {
     private var stream: TorrentStream? = null
     private var current: Torrent? = null
     private var pending: ((Boolean) -> Unit)? = null
+    private var statsThread: Thread? = null
 
     private fun ensureStream(): TorrentStream {
         stream?.let { return it }
@@ -32,7 +33,7 @@ class TorrentEngine(context: Context) {
                 .removeFilesAfterStop(false)
                 .maxConnections(100)
                 .maxActiveDHT(120)
-                .prepareSize(5L * 1024L * 1024L)
+                .prepareSize(2L * 1024L * 1024L)
                 .autoDownload(true)
                 .build()
         )
@@ -49,7 +50,7 @@ class TorrentEngine(context: Context) {
 
             override fun onStreamReady(torrent: Torrent) {
                 current = torrent
-                lastError = null
+                lastError = "ready"
                 val cb = pending
                 pending = null
                 cb?.invoke(true)
@@ -63,17 +64,42 @@ class TorrentEngine(context: Context) {
             }
 
             override fun onStreamProgress(torrent: Torrent, status: StreamStatus) {
-                lastError = "peers " + status.seeds + " · buffer " + status.bufferProgress + "% · " + status.downloadSpeed / 1024 + " KB/s"
+                current = torrent
             }
 
             override fun onStreamStopped() = Unit
         })
         stream = s
+        startStats()
         return s
     }
 
+    /** Keeps the on-screen status honest: peers, seeds, rate and progress, straight from libtorrent. */
+    private fun startStats() {
+        if (statsThread?.isAlive == true) return
+        statsThread = Thread {
+            while (true) {
+                val t = current
+                if (t != null) {
+                    val line = runCatching {
+                        val st = t.torrentHandle.status()
+                        "peers " + st.numPeers + " · seeds " + st.numSeeds + " · " +
+                            (st.downloadRate / 1024) + " KB/s · " + (st.progress() * 100).toInt() + "%"
+                    }.getOrElse { "status unavailable: " + it.message }
+                    if (pending != null || lastError == "ready") lastError = line
+                    else if (lastError?.startsWith("metadata") == true || lastError?.startsWith("download") == true || lastError?.startsWith("peers") == true || lastError?.startsWith("status") == true) lastError = line
+                }
+                try {
+                    Thread.sleep(2000)
+                } catch (e: InterruptedException) {
+                    return@Thread
+                }
+            }
+        }.apply { isDaemon = true }.also { it.start() }
+    }
+
     /** Starts the torrent and waits until it is ready to stream. */
-    suspend fun start(magnet: String, timeoutMs: Long = 45_000L): Boolean {
+    suspend fun start(magnet: String, timeoutMs: Long = 120_000L): Boolean {
         val s = ensureStream()
         lastError = "starting engine"
         val ok = withTimeoutOrNull(timeoutMs) {
@@ -92,7 +118,12 @@ class TorrentEngine(context: Context) {
             }
         }
         if (ok == null) {
-            if (lastError == null || lastError == "starting engine") lastError = "no peers found in 45s"
+            val t = current
+            lastError = if (t == null) "no metadata in 120s (peers never answered)"
+            else "stalled: " + runCatching {
+                val st = t.torrentHandle.status()
+                "peers " + st.numPeers + ", rate " + (st.downloadRate / 1024) + " KB/s"
+            }.getOrDefault("unknown")
             return false
         }
         return ok && current != null

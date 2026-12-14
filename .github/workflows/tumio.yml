@@ -24,21 +24,133 @@ jobs:
           mkdir -p work
           base64 -d tumio/src.b64 | gunzip | tar -xz -C work
           base64 -d tumio/patch2.b64 | gunzip | tar -xz -C work
-          base64 -d tumio/patch3.b64 | gunzip | tar -xz -C work
           ls work
           printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > work/gradle.properties
 
-      - name: Align libtorrent4j 2.x API
+      - name: Patch player and torrent API
         run: |
-          python3 - <<'PY'
+          python3 - <<'PYW'
+          PLAYER_CODE = """
+          /** Player wrapper: playback plus quality, subtitles, orientation and VLC controls. */
+          @Composable
+          fun PlayerScreen(first: Stream, title: String, sources: List<Stream>, onPick: (Stream) -> Unit) {
+              val ctx = LocalContext.current
+              var current by remember { mutableStateOf(first) }
+              LaunchedEffect(first) { current = first }
+              var exo by remember { mutableStateOf<ExoPlayer?>(null) }
+              var qualityOpen by remember { mutableStateOf(false) }
+              var subsOpen by remember { mutableStateOf(false) }
+              var subs by remember { mutableStateOf<Pair<String, TrackSelectionOverride>?>(null) }
+
+              val choices = remember(sources, current) {
+                  val playable = sources.filter { it.infoHash != null || it.url.startsWith("http") }
+                  playable.groupBy { qualityLabel(it) }
+                      .map { (label, list) -> label to (list.firstOrNull { it.url == current.url } ?: list.first()) }
+                      .sortedByDescending { it.first.replace("p", "").toIntOrNull() ?: 0 }
+              }
+
+              val textTracks = remember(exo, current) {
+                  val groups = exo?.currentTracksInfo?.groups.orEmpty()
+                  groups.filter { it.type == C.TRACK_TYPE_TEXT }.mapNotNull { g ->
+                      val group = g.mediaTrackGroup
+                      if (group.length == 0) null else {
+                          val f = group.getFormat(0)
+                          val label = f.label ?: f.language ?: "Track"
+                          label to TrackSelectionOverride(group, 0)
+                      }
+                  }
+              }
+
+              Box(Modifier.fillMaxSize().background(Color.Black)) {
+                  if (current.infoHash != null) TorrentPlayer(current, title) { exo = it } else VideoPlayer(current.url, title) { exo = it }
+                  Row(Modifier.align(Alignment.TopCenter).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                      Box {
+                          TextButton(onClick = { qualityOpen = true }) {
+                              Text("Quality " + qualityLabel(current), color = Color.White, fontSize = 12.sp)
+                          }
+                          DropdownMenu(expanded = qualityOpen, onDismissRequest = { qualityOpen = false }) {
+                              choices.forEach { (label, stream) ->
+                                  DropdownMenuItem(text = { Text(label) }, onClick = {
+                                      qualityOpen = false
+                                      if (stream !== current) { current = stream; onPick(stream) }
+                                  })
+                              }
+                          }
+                      }
+                      Box {
+                          TextButton(onClick = { subsOpen = true }) {
+                              Text(if (subs == null) "Subtitles" else "Subs " + subs!!.first, color = Color.White, fontSize = 12.sp)
+                          }
+                          DropdownMenu(expanded = subsOpen, onDismissRequest = { subsOpen = false }) {
+                              DropdownMenuItem(text = { Text("Off") }, onClick = {
+                                  subsOpen = false
+                                  subs = null
+                                  exo?.let { pl ->
+                                      pl.trackSelectionParameters = pl.trackSelectionParameters.buildUpon()
+                                          .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                                          .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                          .build()
+                                  }
+                              })
+                              if (textTracks.isEmpty()) {
+                                  DropdownMenuItem(text = { Text("No subtitles in this file") }, onClick = { subsOpen = false })
+                              }
+                              textTracks.forEach { (label, override) ->
+                                  DropdownMenuItem(text = { Text(label) }, onClick = {
+                                      subsOpen = false
+                                      subs = label to override
+                                      exo?.let { pl ->
+                                          pl.trackSelectionParameters = pl.trackSelectionParameters.buildUpon()
+                                              .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                              .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                                              .addOverride(override)
+                                              .build()
+                                      }
+                                  })
+                              }
+                          }
+                      }
+                      TextButton(onClick = {
+                          val act = ctx as? Activity
+                          if (act != null) {
+                              val landscape = act.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                              act.requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                              else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                          }
+                      }) { Text("Rotate", color = Color.White, fontSize = 12.sp) }
+                      if (current.infoHash == null) {
+                          TextButton(onClick = { openInVlc(ctx, current.url) }) {
+                              Text("VLC", color = Color.White, fontSize = 12.sp)
+                          }
+                      }
+                  }
+              }
+          }
+          """
+
           from pathlib import Path
-          p = Path('work/app/src/main/java/app/tumio/Torrent.kt')
+
+          t = Path('work/app/src/main/java/app/tumio/Torrent.kt')
+          ts = t.read_text()
+          ts = ts.replace('sm.find(Sha1Hash(hash))', 'sm.find(Sha1Hash.parseHex(hash.lowercase()))')
+          ts = ts.replace('Priority.FOUR', 'Priority.DEFAULT')
+          t.write_text(ts)
+
+          p = Path('work/app/src/main/java/app/tumio/MainActivity.kt')
           s = p.read_text()
-          s = s.replace('sm.find(Sha1Hash(hash))', 'sm.find(Sha1Hash.parseHex(hash.lowercase()))')
-          s = s.replace('Priority.FOUR', 'Priority.DEFAULT')
+          s = s.replace('import android.content.Context\n', 'import android.app.Activity\nimport android.content.Context\nimport android.content.pm.ActivityInfo\nimport android.content.res.Configuration\n', 1)
+          s = s.replace('import androidx.media3.common.MediaItem\n', 'import androidx.media3.common.C\nimport androidx.media3.common.MediaItem\nimport androidx.media3.common.TrackSelectionOverride\n', 1)
+          s = s.replace('fun VideoPlayer(url: String, title: String) {', 'fun VideoPlayer(url: String, title: String, onReady: (ExoPlayer) -> Unit = {}) {', 1)
+          s = s.replace('fun TorrentPlayer(s: Stream, title: String) {', 'fun TorrentPlayer(s: Stream, title: String, onReady: (ExoPlayer) -> Unit = {}) {', 1)
+          s = s.replace('        VideoPlayer(u, title)', '        VideoPlayer(u, title, onReady)', 1)
+          old = '    DisposableEffect(Unit) { onDispose { player.release() } }'
+          new = '    LaunchedEffect(player) { onReady(player) }\n' + old
+          s = s.replace(old, new, 1)
+          s = s[:s.index('/** Player wrapper')]
+          s += PLAYER_CODE
           p.write_text(s)
-          print('torrent API aligned')
-          PY
+          print('patched')
+          PYW
 
       - uses: actions/setup-java@v4
         with:

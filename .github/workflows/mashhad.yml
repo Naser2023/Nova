@@ -23,6 +23,8 @@ jobs:
         run: |
           mkdir -p workm
           base64 -d mashhad/src.b64 | gunzip | tar -xz -C workm
+          base64 -d mashhad/mo.b64 | gunzip | tar -xz -C workm
+          rm -f workm/app/src/main/res/drawable/tv_banner.xml
           ls workm
           printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > workm/gradle.properties
 

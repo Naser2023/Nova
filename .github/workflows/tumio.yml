@@ -1,0 +1,66 @@
+name: Build Tumio
+
+on:
+  push:
+    paths:
+      - 'tumio/**'
+      - '.github/workflows/tumio.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack source
+        run: |
+          mkdir -p work
+          base64 -d tumio/src.b64 | gunzip | tar -xz -C work
+          ls work
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > work/gradle.properties
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Accept SDK licenses
+        run: |
+          SM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SM" ] || SM=$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+
+      - name: Build free flavor
+        run: gradle -p work assembleFreeDebug --no-daemon --stacktrace
+
+      - name: Build torrent flavor
+        run: gradle -p work assembleTorrentDebug --no-daemon --stacktrace
+
+      - name: Collect APKs
+        run: |
+          mkdir -p dist
+          find work/app/build/outputs/apk -name '*.apk' -exec cp {} dist/ \; || true
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tumio-apk
+          path: dist/*.apk
+
+      - name: Publish release with the APKs
+        if: hashFiles('dist/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "tumio-${GITHUB_RUN_NUMBER}" --title "Tumio build ${GITHUB_RUN_NUMBER}" --notes "Tumio APKs built from his build-8 source" dist/*.apk

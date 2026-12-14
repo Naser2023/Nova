@@ -26,6 +26,17 @@ jobs:
           ls workm
           printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > workm/gradle.properties
 
+      - name: Align engine API with libtorrent4j 2.x
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('workm/app/src/main/java/com/mashhad/app/data/TorrentEngine.kt')
+          s = p.read_text()
+          s = s.replace('Priority.NORMAL', 'Priority.DEFAULT')
+          p.write_text(s)
+          print('patched', s.count('Priority.DEFAULT'))
+          PY
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

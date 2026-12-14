@@ -33,8 +33,9 @@ jobs:
           p = Path('workm/app/src/main/java/com/mashhad/app/data/TorrentEngine.kt')
           s = p.read_text()
           s = s.replace('Priority.NORMAL', 'Priority.DEFAULT')
+          s = s.replace('Sha1Hash(stream.infoHash.lowercase())', 'Sha1Hash.parseHex(stream.infoHash.lowercase())')
           p.write_text(s)
-          print('patched', s.count('Priority.DEFAULT'))
+          print('API alignment applied')
           PY
 
       - uses: actions/setup-java@v4

@@ -1,0 +1,71 @@
+name: Build Tumio 030
+
+on:
+  push:
+    paths:
+      - 't030/**'
+      - '.github/workflows/tumio030.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack Tumio 0.3.0
+        run: |
+          mkdir -p work
+          python3 - <<'PY'
+          import base64, io, lzma, tarfile
+          from pathlib import Path
+          raw = ''
+          for i in (1, 2, 3):
+              raw += Path('t030/p%d.b64' % i).read_text().strip()
+          data = lzma.decompress(base64.b64decode(raw))
+          tarfile.open(fileobj=io.BytesIO(data)).extractall('work')
+          print(sorted(p.name for p in Path('work').iterdir()))
+          PY
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > work/gradle.properties
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Accept SDK licenses
+        run: |
+          SM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SM" ] || SM=$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+
+      - name: Build debug APK
+        run: gradle -p work assembleDebug --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          find work/app/build/outputs/apk -name '*.apk' -exec cp {} dist/ \; || true
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tumio030-apk
+          path: dist/*.apk
+
+      - name: Publish release with the APK
+        if: hashFiles('dist/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "tumio030-${GITHUB_RUN_NUMBER}" --title "Tumio 0.3.0 build ${GITHUB_RUN_NUMBER}" --notes "Tumio 0.3.0: full Arabic UI, embedded torrent engine, rotate/quality/subtitle controls" dist/*.apk

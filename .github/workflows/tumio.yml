@@ -50,7 +50,7 @@ jobs:
               }
 
               val textTracks = remember(exo, current) {
-                  val groups = exo?.currentTracksInfo?.groups.orEmpty()
+                  val groups = exo?.currentTracks?.groups.orEmpty()
                   groups.filter { it.type == C.TRACK_TYPE_TEXT }.mapNotNull { g ->
                       val group = g.mediaTrackGroup
                       if (group.length == 0) null else {

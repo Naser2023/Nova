@@ -3,7 +3,6 @@ name: Build Tumio 030
 on:
   push:
     paths:
-      - 't030/**'
       - '.github/workflows/tumio030.yml'
   workflow_dispatch:
 
@@ -19,40 +18,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unpack Tumio 0.3.0
+      - name: Verify and unpack Tumio 0.3.0
         run: |
           mkdir -p work
           python3 - <<'PY'
-          import base64, io, lzma, re, tarfile
+          import base64, hashlib, io, lzma, re, tarfile
           from pathlib import Path
 
-          raw = ''
-          for i in (1, 2, 3):
-              raw += re.sub(r'\\s+', '', Path('t030/p%d.b64' % i).read_text())
+          expected = ['a842de8c9c2eaa86', '084c2f20e3758eaf', 'e0413a1e8312256b', 'af1dc3944c00f534',
+                      '7c139743fa5d2152', 'e81fc55554e9ab4c', '8dbc0dc8eb516dc2', 'e8dfb2a0bdbb5f81',
+                      '5d529135b13b597f', 'b724d638d20f86b4', '982dd94330db5a74', '8cc12f31a838a67d']
+
+          parts = []
+          bad = []
+          for i, want in enumerate(expected, 1):
+              p = Path('t030/c%02d.txt' % i)
+              if not p.exists():
+                  bad.append('%02d missing' % i)
+                  continue
+              text = re.sub(r'\\s+', '', p.read_text())
+              got = hashlib.sha256(text.encode()).hexdigest()[:16]
+              if got != want:
+                  bad.append('%02d %s != %s (%d chars)' % (i, got, want, len(text)))
+              parts.append(text)
+
+          if bad:
+              print('BAD CHUNKS:')
+              for b in bad:
+                  print(' ', b)
+              raise SystemExit('chunk check failed')
+
+          raw = ''.join(parts)
           print('b64 chars', len(raw))
-
-          def unpack(s):
-              try:
-                  return lzma.decompress(base64.b64decode(s, validate=True))
-              except Exception:
-                  return None
-
-          data = unpack(raw)
-          if data is None and len(raw) % 4 == 1:
-              print('one stray char: searching removal point')
-              for pos in range(len(raw)):
-                  candidate = raw[:pos] + raw[pos + 1:]
-                  test = unpack(candidate)
-                  if test is not None:
-                      print('fixed by removing char at', pos)
-                      data = test
-                      break
-
-          if data is None:
-              raise SystemExit('source chunks could not be decoded')
-
+          data = lzma.decompress(base64.b64decode(raw, validate=True))
           tarfile.open(fileobj=io.BytesIO(data)).extractall('work')
-          print(sorted(p.name for p in Path('work').iterdir()))
+          kt = [p for p in Path('work').rglob('*.kt')]
+          print('kt files', len(kt))
           PY
           printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > work/gradle.properties
 

@@ -13,8 +13,8 @@ android {
         applicationId = "com.nova.stream"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.3.1"
+        versionCode = 6
+        versionName = "1.3.2"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -61,7 +61,9 @@ dependencies {
     implementation("androidx.media3:media3-datasource:$media3")
     implementation("androidx.media3:media3-ui:$media3")
 
-    implementation("com.github.TorrentStream:TorrentStream-Android:2.8.0")
+    // Embedded torrent streaming on libtorrent4j 2.0.6 (the 2.8.0 release wraps the
+    // 2019 engine, which can no longer fetch data from today's peers).
+    implementation("com.github.TorrentStream:TorrentStream-Android:3.0.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

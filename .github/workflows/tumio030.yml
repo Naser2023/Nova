@@ -25,15 +25,32 @@ jobs:
           python3 - <<'PY'
           import base64, io, lzma, re, tarfile
           from pathlib import Path
+
           raw = ''
           for i in (1, 2, 3):
-              part = Path('t030/p%d.b64' % i).read_text()
-              cleaned = re.sub(r'\\s+', '', part)
-              if len(cleaned) != len(part):
-                  print('chunk %d: removed %d whitespace chars' % (i, len(part) - len(cleaned)))
-              raw += cleaned
-          print('total b64 chars', len(raw))
-          data = lzma.decompress(base64.b64decode(raw))
+              raw += re.sub(r'\\s+', '', Path('t030/p%d.b64' % i).read_text())
+          print('b64 chars', len(raw))
+
+          def unpack(s):
+              try:
+                  return lzma.decompress(base64.b64decode(s, validate=True))
+              except Exception:
+                  return None
+
+          data = unpack(raw)
+          if data is None and len(raw) % 4 == 1:
+              print('one stray char: searching removal point')
+              for pos in range(len(raw)):
+                  candidate = raw[:pos] + raw[pos + 1:]
+                  test = unpack(candidate)
+                  if test is not None:
+                      print('fixed by removing char at', pos)
+                      data = test
+                      break
+
+          if data is None:
+              raise SystemExit('source chunks could not be decoded')
+
           tarfile.open(fileobj=io.BytesIO(data)).extractall('work')
           print(sorted(p.name for p in Path('work').iterdir()))
           PY

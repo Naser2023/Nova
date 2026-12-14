@@ -14,6 +14,7 @@ jobs:
     env:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       ANDROID_HOME: /usr/local/lib/android/sdk
+
     steps:
       - uses: actions/checkout@v4
 
@@ -33,8 +34,21 @@ jobs:
           base64 -d over/over.b64 | gunzip | tar -xz -C work/Nova
           base64 -d over/over2.b64 | gunzip | tar -xz -C work/Nova
           echo "--- engine ---"
-          grep -n "jlibtorrent\|frostwire" work/Nova/app/build.gradle.kts work/Nova/settings.gradle.kts || true
-          grep -n "PREPARE_BYTES =" work/Nova/app/src/main/java/com/nova/stream/data/TorrentEngine.kt
+          grep -n "jlibtorrent" work/Nova/app/build.gradle.kts || true
+          grep -n "PREPARE_BYTES =" work/Nova/app/src/main/java/com/nova/stream/data/TorrentEngine.kt || true
+
+      - name: Gradle settings for the runner
+        run: |
+          # His gradle.properties is tuned for a laptop (640 MB heap). R8 cannot run
+          # in that on the runner, so the build machine gets its own memory settings.
+          printf '%s\n' \\
+            'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' \\
+            'org.gradle.parallel=true' \\
+            'org.gradle.caching=true' \\
+            'android.useAndroidX=true' \\
+            'android.nonTransitiveRClass=true' \\
+            'kotlin.code.style=official' > work/Nova/gradle.properties
+          cat work/Nova/gradle.properties
 
       - uses: actions/setup-java@v4
         with:

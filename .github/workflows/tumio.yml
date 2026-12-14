@@ -23,6 +23,7 @@ jobs:
         run: |
           mkdir -p work
           base64 -d tumio/src.b64 | gunzip | tar -xz -C work
+          base64 -d tumio/patch2.b64 | gunzip | tar -xz -C work
           ls work
           printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > work/gradle.properties
 
@@ -41,11 +42,8 @@ jobs:
           [ -x "$SM" ] || SM=$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
           yes | "$SM" --licenses > /dev/null 2>&1 || true
 
-      - name: Build free flavor
-        run: gradle -p work assembleFreeDebug --no-daemon --stacktrace
-
-      - name: Build torrent flavor
-        run: gradle -p work assembleTorrentDebug --no-daemon --stacktrace
+      - name: Build debug APK
+        run: gradle -p work assembleDebug --no-daemon --stacktrace
 
       - name: Collect APKs
         run: |
@@ -63,4 +61,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "tumio-${GITHUB_RUN_NUMBER}" --title "Tumio build ${GITHUB_RUN_NUMBER}" --notes "Tumio APKs built from his build-8 source" dist/*.apk
+          gh release create "tumio-${GITHUB_RUN_NUMBER}" --title "Tumio build ${GITHUB_RUN_NUMBER}" --notes "Tumio with embedded torrents, VLC button and quality picker" dist/*.apk

@@ -23,142 +23,17 @@ jobs:
           base64 -d /tmp/n.b64 > /tmp/nova.tar.xz
           echo "47d130b88f761485afda002580acbed16eb3df64a86e256f754c532c9fe60384  /tmp/nova.tar.xz" | sha256sum -c -
           mkdir -p work && tar -xJf /tmp/nova.tar.xz -C work
-          ls work/Nova
 
       - name: Apply patches
         run: |
           if [ -d patch ]; then cp -r patch/. work/Nova/; fi
 
-      - name: Apply source tweaks
+      - name: Apply his fixed files
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          base = Path('work/Nova/app/src/main')
-          java = base / 'java/com/nova/stream'
-
-          p = java / 'player/PlayerActivity.kt'
-          s = p.read_text()
-          old = 'val exo = ExoPlayer.Builder(this)\n            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))'
-          new = '\n'.join([
-              '        val novaEngine = (application as NovaApp).container.torrent',
-              '        val novaDataSourceFactory = object : androidx.media3.datasource.DataSource.Factory {',
-              '            override fun createDataSource(): androidx.media3.datasource.DataSource =',
-              '                NovaDataSource(http.createDataSource(), novaEngine)',
-              '        }',
-              '        val exo = ExoPlayer.Builder(this)',
-              '            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(novaDataSourceFactory))',
-          ])
-          assert old in s, 'player factory anchor missing'
-          s = s.replace(old, new)
-          old = 'Toast.makeText(this@PlayerActivity, error.errorCodeName, Toast.LENGTH_LONG).show()'
-          new = 'flashHud(error.errorCodeName + "\\n" + (error.cause?.message ?: "") + "\\n" + (com.nova.stream.data.TorrentEngine.lastError ?: ""))'
-          assert old in s, 'player error anchor missing'
-          s = s.replace(old, new)
-          p.write_text(s)
-
-          p = java / 'ui/screens/DetailScreen.kt'
-          s = p.read_text()
-
-          old = 'val needsServer = s.url == null && s.infoHash != null && s.externalUrl == null && !serverConfigured'
-          assert old in s, 'hint anchor missing'
-          s = s.replace(old, 'val needsServer = false')
-
-          old = '    var preparing by remember { mutableStateOf(false) }'
-          new = '    var preparing by remember { mutableStateOf(false) }\n    var engineStatus by remember { mutableStateOf("") }'
-          assert old in s, 'preparing state anchor missing'
-          s = s.replace(old, new)
-
-          old = '            preparing = preparing,'
-          new = '            preparing = preparing,\n            status = engineStatus,'
-          assert old in s, 'sheet call anchor missing'
-          s = s.replace(old, new)
-
-          old = '    preparing: Boolean,\n    serverConfigured: Boolean,'
-          new = '    preparing: Boolean,\n    status: String,\n    serverConfigured: Boolean,'
-          assert old in s, 'sheet signature anchor missing'
-          s = s.replace(old, new)
-
-          old = '\n'.join([
-              '                    if (loading || preparing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = NovaColors.Teal)',
-              '                }',
-              '            }',
-          ])
-          new = '\n'.join([
-              '                    if (loading || preparing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = NovaColors.Teal)',
-              '                }',
-              '                if (preparing && status.isNotEmpty()) Text(status, color = NovaColors.Teal, style = MaterialTheme.typography.labelSmall)',
-              '            }',
-          ])
-          assert old in s, 'sheet spinner anchor missing'
-          s = s.replace(old, new)
-
-          old_lines = [
-              '    fun onPickStream(s: Stream) {',
-              '        if (preparing) return',
-              '        scope.launch {',
-              '            preparing = true',
-              '            when (val r = vm.prepare(s, meta, pendingVideo)) {',
-              '                is PrepareResult.Ready -> {',
-              '                    ctx.startActivity(PlayerActivity.intent(ctx, r.request))',
-              '                    vm.closeStreams()',
-              '                }',
-              '                is PrepareResult.External -> {',
-              '                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))',
-              '                }',
-              '                PrepareResult.Unsupported ->',
-              '                    Toast.makeText(ctx, ctx.getString(R.string.unsupported_stream), Toast.LENGTH_LONG).show()',
-              '            }',
-              '            preparing = false',
-              '        }',
-              '    }',
-          ]
-          new_lines = [
-              '    fun onPickStream(s: Stream) {',
-              '        Toast.makeText(ctx, "tap: " + (s.title ?: s.infoHash ?: "?"), Toast.LENGTH_SHORT).show()',
-              '        if (preparing) return',
-              '        scope.launch {',
-              '            preparing = true',
-              '            val ticker = launch {',
-              '                while (true) {',
-              '                    engineStatus = com.nova.stream.data.TorrentEngine.lastError ?: ""',
-              '                    Toast.makeText(ctx, "Nova engine: " + (if (engineStatus.isEmpty()) "starting" else engineStatus), Toast.LENGTH_SHORT).show()',
-              '                    kotlinx.coroutines.delay(3000)',
-              '                }',
-              '            }',
-              '            try {',
-              '                when (val r = vm.prepare(s, meta, pendingVideo)) {',
-              '                    is PrepareResult.Ready -> {',
-              '                        ctx.startActivity(PlayerActivity.intent(ctx, r.request))',
-              '                        vm.closeStreams()',
-              '                    }',
-              '                    is PrepareResult.External -> {',
-              '                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))',
-              '                    }',
-              '                    PrepareResult.Unsupported ->',
-              '                        Toast.makeText(ctx, ctx.getString(R.string.unsupported_stream) + " | " + (com.nova.stream.data.TorrentEngine.lastError ?: "no detail"), Toast.LENGTH_LONG).show()',
-              '                }',
-              '            } catch (t: Throwable) {',
-              '                android.util.Log.e("Nova", "prepare failed", t)',
-              '                Toast.makeText(ctx, "ERR " + t.javaClass.simpleName + ": " + (t.message ?: ""), Toast.LENGTH_LONG).show()',
-              '            } finally {',
-              '                ticker.cancel()',
-              '                preparing = false',
-              '            }',
-              '        }',
-              '    }',
-          ]
-          old = '\n'.join(old_lines)
-          new = '\n'.join(new_lines)
-          assert old in s, 'onPickStream anchor missing'
-          s = s.replace(old, new)
-          p.write_text(s)
-
-          p = base / 'res/values/strings.xml'
-          s = p.read_text()
-          s = s.replace('This source needs a streaming server (see Settings)', 'choose another source?')
-          p.write_text(s)
-          print('tweaks applied')
-          PY
+          base64 -d over/over.b64 | gunzip | tar -xz -C work/Nova
+          echo "--- engine dependency ---"
+          grep -n "jlibtorrent\|frostwire" work/Nova/app/build.gradle.kts work/Nova/settings.gradle.kts || true
+          ls work/Nova/app/src/main/java/com/nova/stream/player
 
       - uses: actions/setup-java@v4
         with:
@@ -188,4 +63,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${GITHUB_RUN_NUMBER}" --title "Nova build ${GITHUB_RUN_NUMBER}" --notes "release APK built from source" work/Nova/app/build/outputs/apk/release/*.apk
+          gh release create "build-${GITHUB_RUN_NUMBER}" --title "Nova build ${GITHUB_RUN_NUMBER}" --notes "release APK built from his source" work/Nova/app/build/outputs/apk/release/*.apk

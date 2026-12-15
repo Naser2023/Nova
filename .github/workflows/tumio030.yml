@@ -29,31 +29,39 @@ jobs:
                       '7c139743fa5d2152', 'e81fc55554e9ab4c', '8dbc0dc8eb516dc2', 'e8dfb2a0bdbb5f81',
                       '5d529135b13b597f', 'b724d638d20f86b4', '982dd94330db5a74', '8cc12f31a838a67d']
 
-          parts = []
-          bad = []
+          parts, bad = [], []
           for i, want in enumerate(expected, 1):
               p = Path('t030/c%02d.txt' % i)
               if not p.exists():
                   bad.append('%02d missing' % i)
                   continue
               text = re.sub(r'\\s+', '', p.read_text())
-              got = hashlib.sha256(text.encode()).hexdigest()[:16]
-              if got != want:
-                  bad.append('%02d %s != %s (%d chars)' % (i, got, want, len(text)))
+              if hashlib.sha256(text.encode()).hexdigest()[:16] != want:
+                  bad.append('%02d mismatch' % i)
               parts.append(text)
-
           if bad:
-              print('BAD CHUNKS:')
-              for b in bad:
-                  print(' ', b)
-              raise SystemExit('chunk check failed')
+              raise SystemExit('bad chunks: ' + ', '.join(bad))
 
-          raw = ''.join(parts)
-          print('b64 chars', len(raw))
-          data = lzma.decompress(base64.b64decode(raw, validate=True))
-          tarfile.open(fileobj=io.BytesIO(data)).extractall('work')
-          kt = [p for p in Path('work').rglob('*.kt')]
-          print('kt files', len(kt))
+          data = lzma.decompress(base64.b64decode(''.join(parts), validate=True))
+          src = tarfile.open(fileobj=io.BytesIO(data))
+
+          fix = {'ttings.gradle.kts': 'settings.gradle.kts',
+                 'ild.gradle.kts': 'build.gradle.kts',
+                 'adle.properties': 'gradle.properties',
+                 'ADME.md': 'README.md',
+                 'gitignore': '.gitignore'}
+
+          for m in src.getmembers():
+              name = m.name[2:] if m.name.startswith('./') else m.name
+              name = fix.get(name, name)
+              if name.startswith('p/'):
+                  name = 'ap' + name
+              m.name = name
+              src.extract(m, 'work')
+
+          root = sorted(p.name for p in Path('work').iterdir())
+          print('root:', root)
+          print('kt files', len(list(Path('work').rglob('*.kt'))))
           PY
           printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > work/gradle.properties
 

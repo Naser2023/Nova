@@ -1,0 +1,87 @@
+name: Build DreamIPTV
+
+on:
+  push:
+    paths:
+      - 'dream/**'
+      - '.github/workflows/dream.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify and unpack DreamIPTV
+        run: |
+          mkdir -p work
+          python3 - <<'PY'
+          import base64, hashlib, io, lzma, re, tarfile
+          from pathlib import Path
+
+          expected = ['e28ed1dd8fe5669d', '06a063298e16b210', '33680f947e2880e1',
+                      'd6a86a91dc228ca7', '3ad194ef34d3cf06', '838ff1f308e7319f']
+
+          parts, bad = [], []
+          for i, want in enumerate(expected, 1):
+              p = Path('dream/d%02d.txt' % i)
+              if not p.exists():
+                  bad.append('%02d missing' % i)
+                  continue
+              text = re.sub(r'\\s+', '', p.read_text())
+              got = hashlib.sha256(text.encode()).hexdigest()[:16]
+              if got != want:
+                  bad.append('%02d %s != %s' % (i, got, want))
+              parts.append(text)
+          if bad:
+              print('BAD CHUNKS: ' + ', '.join(bad))
+              raise SystemExit('chunk check failed')
+
+          data = lzma.decompress(base64.b64decode(''.join(parts), validate=True))
+          tarfile.open(fileobj=io.BytesIO(data)).extractall('work')
+          print('kt files', len(list(Path('work').rglob('*.kt'))))
+          PY
+          printf '%s\\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > work/gradle.properties
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Accept SDK licenses
+        run: |
+          SM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SM" ] || SM=$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+
+      - name: Build APK
+        run: gradle -p work assembleRelease --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          find work/app/build/outputs/apk -name '*.apk' -exec cp {} dist/ \\; || true
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dream-apk
+          path: dist/*.apk
+
+      - name: Publish release with the APK
+        if: hashFiles('dist/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "dream-${GITHUB_RUN_NUMBER}" --title "DreamIPTV build ${GITHUB_RUN_NUMBER}" --notes "DreamIPTV 1.0.0 with M3U playlist support" dist/*.apk

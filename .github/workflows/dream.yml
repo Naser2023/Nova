@@ -48,7 +48,16 @@ jobs:
           tarfile.open(fileobj=io.BytesIO(data)).extractall('work')
           print('kt files', len(list(Path('work').rglob('*.kt'))))
           PY
-          printf '%s\\n' 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' 'android.useAndroidX=true' 'android.nonTransitiveRClass=true' 'kotlin.code.style=official' > work/gradle.properties
+          python3 - <<'PROPS'
+          from pathlib import Path
+          Path('work/gradle.properties').write_text(
+              'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8\n'
+              'android.useAndroidX=true\n'
+              'android.nonTransitiveRClass=true\n'
+              'kotlin.code.style=official\n'
+          )
+          PROPS
+          cat work/gradle.properties
 
       - uses: actions/setup-java@v4
         with:
@@ -71,7 +80,7 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          find work/app/build/outputs/apk -name '*.apk' -exec cp {} dist/ \\; || true
+          find work/app/build/outputs/apk -name '*.apk' -exec cp {} dist/ \; || true
           ls -la dist
 
       - uses: actions/upload-artifact@v4

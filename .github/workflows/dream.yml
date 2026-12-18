@@ -59,6 +59,53 @@ jobs:
           PROPS
           cat work/gradle.properties
 
+      - name: Fix invisible channel names
+        run: |
+          python3 - <<'FIX'
+          from pathlib import Path
+
+          p = Path('work/app/src/main/java/com/dream/iptv/ui/HomeScreen.kt')
+          s = p.read_text()
+
+          old_live = '''                Text(
+                    item.name,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )'''
+          new_live = '''                Text(
+                    item.name,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )'''
+          assert old_live in s, 'live anchor'
+          s = s.replace(old_live, new_live, 1)
+
+          old_grid = '''                Text(
+                    item.name,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,'''
+          new_grid = '''                Text(
+                    item.name,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,'''
+          assert old_grid in s, 'grid anchor'
+          s = s.replace(old_grid, new_grid, 1)
+          p.write_text(s)
+
+          m = Path('work/app/src/main/java/com/dream/iptv/MainActivity.kt')
+          t = m.read_text()
+          old_box = '    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {'
+          new_box = '    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {'
+          assert old_box in t, 'box anchor'
+          t = t.replace(old_box, new_box, 1)
+          m.write_text(t)
+          print('theme fix applied')
+          FIX
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -93,4 +140,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "dream-${GITHUB_RUN_NUMBER}" --title "DreamIPTV build ${GITHUB_RUN_NUMBER}" --notes "DreamIPTV 1.0.0 with M3U playlist support" dist/*.apk
+          gh release create "dream-${GITHUB_RUN_NUMBER}" --title "DreamIPTV build ${GITHUB_RUN_NUMBER}" --notes "DreamIPTV with M3U and visible channel names" dist/*.apk

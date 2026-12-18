@@ -78,6 +78,36 @@ jobs:
           print('player patch applied')
           PY
 
+      - name: Add rotate button in the player
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('work/app/src/main/java/com/example/ui/player/PlayerScreen.kt')
+          t = p.read_text()
+          imp = 'import androidx.compose.material.icons.rounded.Fullscreen' + chr(10)
+          assert t.count(imp) == 1
+          t = t.replace(imp, imp + 'import androidx.compose.material.icons.rounded.ScreenRotation' + chr(10))
+          anch = '                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {'
+          assert t.count(anch) == 1
+          nl = chr(10)
+          s = ' ' * 32
+          btn = (
+            'IconButton(' + nl +
+            s + 'onClick = ::toggleLandscapeFullscreen,' + nl +
+            s + 'modifier = Modifier.testTag("player_rotate_button"),' + nl +
+            '                                ) {' + nl +
+            '                                    Icon(' + nl +
+            '                                        imageVector = Icons.Rounded.ScreenRotation,' + nl +
+            '                                        contentDescription = localizedString(R.string.player_fullscreen_toggle),' + nl +
+            '                                        tint = Color.White,' + nl +
+            '                                    )' + nl +
+            '                                }' + nl + nl
+          )
+          t = t.replace(anch, btn + anch)
+          p.write_text(t)
+          print('rotate button added')
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
@@ -110,4 +140,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "naseriptv-${GITHUB_RUN_NUMBER}" --title "Naser IPTV build ${GITHUB_RUN_NUMBER}" --notes "Naser IPTV 1.0 debug build - player opens in landscape fullscreen, video fills screen" dist/*.apk
+          gh release create "naseriptv-${GITHUB_RUN_NUMBER}" --title "Naser IPTV build ${GITHUB_RUN_NUMBER}" --notes "Naser IPTV 1.0 debug build" dist/*.apk

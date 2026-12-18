@@ -57,51 +57,32 @@ jobs:
               'kotlin.code.style=official\n'
           )
           PROPS
-          cat work/gradle.properties
 
       - name: Fix invisible channel names
         run: |
           python3 - <<'FIX'
           from pathlib import Path
+          NL = chr(10)
+          SP = ' ' * 20
 
           p = Path('work/app/src/main/java/com/dream/iptv/ui/HomeScreen.kt')
           s = p.read_text()
-
-          old_live = '''                Text(
-                    item.name,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )'''
-          new_live = '''                Text(
-                    item.name,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )'''
-          assert old_live in s, 'live anchor'
-          s = s.replace(old_live, new_live, 1)
-
-          old_grid = '''                Text(
-                    item.name,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,'''
-          new_grid = '''                Text(
-                    item.name,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,'''
-          assert old_grid in s, 'grid anchor'
-          s = s.replace(old_grid, new_grid, 1)
+          a = 'item.name,' + NL + SP + 'maxLines = 2,'
+          b = 'item.name, color = MaterialTheme.colorScheme.onSurface,' + NL + SP + 'maxLines = 2,'
+          assert a in s, 'live anchor'
+          s = s.replace(a, b, 1)
+          c = 'item.name,' + NL + SP + 'style = MaterialTheme.typography.bodySmall,'
+          d = 'item.name, color = MaterialTheme.colorScheme.onSurface,' + NL + SP + 'style = MaterialTheme.typography.bodySmall,'
+          assert c in s, 'grid anchor'
+          s = s.replace(c, d, 1)
           p.write_text(s)
 
           m = Path('work/app/src/main/java/com/dream/iptv/MainActivity.kt')
           t = m.read_text()
-          old_box = '    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {'
-          new_box = '    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {'
-          assert old_box in t, 'box anchor'
-          t = t.replace(old_box, new_box, 1)
+          e = 'Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {'
+          f = 'androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {'
+          assert e in t, 'box anchor'
+          t = t.replace(e, f, 1)
           m.write_text(t)
           print('theme fix applied')
           FIX

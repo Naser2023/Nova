@@ -70,7 +70,8 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          find work/app/build/outputs/apk -name '*.apk' -exec cp {} dist/ \\; || true
+          cp work/app/build/outputs/apk/release/*.apk dist/ || true
+          cp work/app/build/outputs/apk/debug/*.apk dist/ || true
           ls -la dist
 
       - uses: actions/upload-artifact@v4

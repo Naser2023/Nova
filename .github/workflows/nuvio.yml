@@ -1,0 +1,109 @@
+name: Build Nuvio
+
+on:
+  push:
+    paths:
+      - 'nuvio/**'
+      - '.github/workflows/nuvio.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      CI: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify and unpack Nuvio
+        run: |
+          mkdir -p work
+          python3 - <<'PY'
+          import base64, hashlib, io, lzma, re, tarfile
+          from pathlib import Path
+
+          parts_names = ['u01', 'u02a', 'u02b', 'u03a', 'u03b', 'u04a', 'u04b', 'u05a', 'u05b']
+          expected = {
+            'u01': '4247efb809907bc9',
+            'u02a': '24ed1db4e344afe4',
+            'u02b': '1bb83b2e213d6c6b',
+            'u03a': '9bb2e2fdc32ee9a5',
+            'u03b': '28a6fbf746f63569',
+            'u04a': 'edd38f4b36795785',
+            'u04b': '14b534b7c722b417',
+            'u05a': '101ec25e15407317',
+            'u05b': '26f2239a40c32e36',
+          }
+
+          parts, bad = [], []
+          for name in parts_names:
+              p = Path('nuvio/%s.txt' % name)
+              if not p.exists():
+                  bad.append('%s missing' % name)
+                  continue
+              text = re.sub(r'\s+', '', p.read_text())
+              got = hashlib.sha256(text.encode()).hexdigest()[:16]
+              if got != expected[name]:
+                  bad.append('%s %s != %s' % (name, got, expected[name]))
+              parts.append(text)
+          if bad:
+              print('BAD CHUNKS: ' + ', '.join(bad))
+              raise SystemExit('chunk check failed')
+
+          data = lzma.decompress(base64.b64decode(''.join(parts), validate=True))
+          tarfile.open(fileobj=io.BytesIO(data)).extractall('work')
+          print('files', len(list(Path('work').rglob('*'))))
+          PY
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Accept SDK licenses
+        run: |
+          SM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SM" ] || SM=$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+
+      - name: Install JS deps
+        working-directory: work
+        run: npm ci --no-audit --no-fund
+
+      - name: Prebuild Android project
+        working-directory: work
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build APK
+        working-directory: work/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          cp work/android/app/build/outputs/apk/release/*.apk dist/ || true
+          cp work/android/app/build/outputs/apk/debug/*.apk dist/ || true
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuvio-apk
+          path: dist/*.apk
+
+      - name: Publish release with the APK
+        if: hashFiles('dist/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "nuvio-${GITHUB_RUN_NUMBER}" --title "Nuvio build ${GITHUB_RUN_NUMBER}" --notes "Nuvio 1.0.0" dist/*.apk

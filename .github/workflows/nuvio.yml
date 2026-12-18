@@ -101,6 +101,20 @@ jobs:
           print('renamed to playtorrio / com.playtorrio.app')
           PY
 
+      - name: Fix catalog URL order (Stremio protocol is /catalog/type/id)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('work/src/services/addons.js')
+          t = p.read_text()
+          old = "/catalog/${encodeURIComponent(catalog.id)}/${encodeURIComponent(type)}.json${query ? `?${query}` : ''}"
+          new = "/catalog/${encodeURIComponent(type)}/${encodeURIComponent(catalog.id)}${query ? `/${query}.json` : '.json'}"
+          if t.count(old) != 1:
+              raise SystemExit('catalog anchor missing')
+          p.write_text(t.replace(old, new))
+          print('catalog url fixed')
+          PY
+
       - name: Prebuild Android project
         working-directory: work
         run: npx expo prebuild --platform android --no-install
@@ -128,4 +142,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "playtorrio-${GITHUB_RUN_NUMBER}" --title "playtorrio build ${GITHUB_RUN_NUMBER}" --notes "playtorrio 1.0.0" dist/*.apk
+          gh release create "playtorrio-${GITHUB_RUN_NUMBER}" --title "playtorrio build ${GITHUB_RUN_NUMBER}" --notes "playtorrio 1.0.0, addon catalogs fixed" dist/*.apk

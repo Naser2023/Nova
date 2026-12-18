@@ -53,6 +53,31 @@ jobs:
         run: |
           keytool -genkeypair -v -keystore work/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
+      - name: Player opens in landscape fullscreen and fills the screen
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('work/app/src/main/java/com/example/ui/player/PlayerScreen.kt')
+          t = p.read_text()
+          a = 'var isLandscapeFullscreen by remember { mutableStateOf(false) }'
+          assert t.count(a) == 1
+          t = t.replace(a, 'var isLandscapeFullscreen by remember { mutableStateOf(true) }')
+          b = '    val activity = remember(context) { context.findActivity() }'
+          assert t.count(b) == 1
+          ins = b + chr(10) + chr(10) + '    LaunchedEffect(activity) {' + chr(10) + '        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE' + chr(10) + '    }'
+          t = t.replace(b, ins)
+          c = 'isLandscapeFullscreen -> toggleLandscapeFullscreen()'
+          assert t.count(c) == 1
+          t = t.replace(c, 'isLandscapeFullscreen -> exitPlayer()')
+          p.write_text(t)
+          m = pathlib.Path('work/app/src/main/java/com/example/ui/player/PlayerModels.kt')
+          s = m.read_text()
+          d = 'val resizeMode: ResizeModeOption = ResizeModeOption.FIT,'
+          assert s.count(d) == 1
+          m.write_text(s.replace(d, 'val resizeMode: ResizeModeOption = ResizeModeOption.ZOOM,'))
+          print('player patch applied')
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
@@ -85,4 +110,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "naseriptv-${GITHUB_RUN_NUMBER}" --title "Naser IPTV build ${GITHUB_RUN_NUMBER}" --notes "Naser IPTV 1.0 debug build" dist/*.apk
+          gh release create "naseriptv-${GITHUB_RUN_NUMBER}" --title "Naser IPTV build ${GITHUB_RUN_NUMBER}" --notes "Naser IPTV 1.0 debug build - player opens in landscape fullscreen, video fills screen" dist/*.apk

@@ -79,6 +79,28 @@ jobs:
         working-directory: work
         run: npm ci --no-audit --no-fund
 
+      - name: Rename app to playtorrio
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('work/app.json')
+          d = json.loads(p.read_text())
+          d['expo']['name'] = 'playtorrio'
+          d['expo']['android']['package'] = 'com.playtorrio.app'
+          p.write_text(json.dumps(d, indent=2))
+          for f, a, b in [
+              ('work/App.js', 'styles.bootTitle}>Nuvio<', 'styles.bootTitle}>playtorrio<'),
+              ('work/src/screens/HomeScreen.js', 'styles.brandName}>Nuvio<', 'styles.brandName}>playtorrio<'),
+          ]:
+              q = Path(f)
+              t = q.read_text()
+              if t.count(a) != 1:
+                  raise SystemExit('anchor missing in ' + f)
+              q.write_text(t.replace(a, b))
+          print('renamed to playtorrio / com.playtorrio.app')
+          PY
+
       - name: Prebuild Android project
         working-directory: work
         run: npx expo prebuild --platform android --no-install
@@ -106,4 +128,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "nuvio-${GITHUB_RUN_NUMBER}" --title "Nuvio build ${GITHUB_RUN_NUMBER}" --notes "Nuvio 1.0.0" dist/*.apk
+          gh release create "playtorrio-${GITHUB_RUN_NUMBER}" --title "playtorrio build ${GITHUB_RUN_NUMBER}" --notes "playtorrio 1.0.0" dist/*.apk

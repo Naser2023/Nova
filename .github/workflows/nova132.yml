@@ -1,0 +1,86 @@
+name: Build Nova 132
+
+on:
+  push:
+    paths:
+      - 'nova132/**'
+      - '.github/workflows/nova132.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify and unpack Nova 1.3.2
+        run: |
+          mkdir -p work
+          python3 - <<'PY'
+          import base64, hashlib, io, lzma, re, tarfile
+          from pathlib import Path
+
+          expected = ['e3c0745cfc6f3fd4', 'df33651ae5ef0fc5', '820793682a7b1658',
+                      'f6af72ddf3f31ce6', '3e1656a0ce9eb527']
+
+          parts, bad = [], []
+          for i, want in enumerate(expected, 1):
+              p = Path('nova132/n%02d.txt' % i)
+              if not p.exists():
+                  bad.append('%02d missing' % i)
+                  continue
+              text = re.sub(r'\\s+', '', p.read_text())
+              got = hashlib.sha256(text.encode()).hexdigest()[:16]
+              if got != want:
+                  bad.append('%02d %s != %s' % (i, got, want))
+              parts.append(text)
+          if bad:
+              print('BAD CHUNKS: ' + ', '.join(bad))
+              raise SystemExit('chunk check failed')
+
+          data = lzma.decompress(base64.b64decode(''.join(parts), validate=True))
+          tarfile.open(fileobj=io.BytesIO(data)).extractall('work')
+          print('kt files', len(list(Path('work').rglob('*.kt'))))
+          PY
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Accept SDK licenses
+        run: |
+          SM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SM" ] || SM=$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+
+      - name: Build APK
+        run: gradle -p work assembleRelease --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          find work/app/build/outputs/apk -name '*.apk' -exec cp {} dist/ \\; || true
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova132-apk
+          path: dist/*.apk
+
+      - name: Publish release with the APK
+        if: hashFiles('dist/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "nova132-${GITHUB_RUN_NUMBER}" --title "Nova 1.3.2 build ${GITHUB_RUN_NUMBER}" --notes "Nova 1.3.2" dist/*.apk

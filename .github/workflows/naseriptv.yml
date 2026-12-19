@@ -74,7 +74,6 @@ jobs:
           s = m.read_text()
           d = 'val resizeMode: ResizeModeOption = ResizeModeOption.FIT,'
           assert s.count(d) == 1
-          m.write_text(s.replace(d, 'val resizeMode: ResizeModeOption = ResizeModeOption.ZOOM,'))
           print('player patch applied')
           PY
 
@@ -210,4 +209,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "naseriptv-${GITHUB_RUN_NUMBER}" --title "Naser IPTV build ${GITHUB_RUN_NUMBER}" --notes "Naser IPTV: lenient Xtream JSON parsing" dist/*.apk
+          gh release create "naseriptv-${GITHUB_RUN_NUMBER}" --title "Naser IPTV build ${GITHUB_RUN_NUMBER}" --notes "Naser IPTV: FIT default (no crop)" dist/*.apk

@@ -1,0 +1,63 @@
+name: Build Addon Player (fixed)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/addonplayer-fixed.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch fixed Addon Player source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work
+          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'addon-player-fixed.zip' --dir .
+          python3 -c "
+          import zipfile
+          zipfile.ZipFile('addon-player-fixed.zip').extractall('work')
+          print('extracted')
+          "
+          ls work
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build release APK
+        working-directory: work
+        run: |
+          touch local.properties
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          cp work/app/build/outputs/apk/release/*.apk dist/ || true
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: addonplayer-apk
+          path: dist/*.apk
+
+      - name: Publish release with the APK
+        if: hashFiles('dist/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "addonplayer-${GITHUB_RUN_NUMBER}" --title "Addon Player (Playtorrio) build ${GITHUB_RUN_NUMBER}" --notes "Addon Player fixed: torrent engine with fallback trackers + DHT bootstrap" dist/*.apk

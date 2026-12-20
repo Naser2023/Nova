@@ -20,10 +20,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p work
-          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'naser-media-hub-2.zip' --dir .
+          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'naser-media-hub-3.zip' --dir .
           python3 -c "
           import zipfile
-          zipfile.ZipFile('naser-media-hub-2.zip').extractall('work')
+          zipfile.ZipFile('naser-media-hub-3.zip').extractall('work')
           print('extracted')
           "
           ls work
@@ -61,4 +61,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "nmh-${GITHUB_RUN_NUMBER}" --title "Naser Media Hub build ${GITHUB_RUN_NUMBER}" --notes "Naser Media Hub 0.6.0 debug APK" dist/*.apk
+          gh release create "nmh-${GITHUB_RUN_NUMBER}" --title "Naser Media Hub build ${GITHUB_RUN_NUMBER}" --notes "Naser Media Hub 0.7.1 debug APK" dist/*.apk

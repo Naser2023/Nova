@@ -47,6 +47,20 @@ jobs:
         working-directory: upstream
         run: touch local.properties
 
+      - name: Tune memory and disable R8
+        working-directory: upstream
+        run: |
+          echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g" >> gradle.properties
+          echo "org.gradle.workers.max=2" >> gradle.properties
+          python3 - <<'PY'
+          import pathlib
+          for p in pathlib.Path('.').rglob('build.gradle.kts'):
+              t = p.read_text()
+              if 'isMinifyEnabled = true' in t:
+                  p.write_text(t.replace('isMinifyEnabled = true', 'isMinifyEnabled = false'))
+                  print('disabled R8 in', p)
+          PY
+
       - name: Build fullRelease APK
         working-directory: upstream
         run: ./gradlew :androidApp:assembleFullRelease -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace

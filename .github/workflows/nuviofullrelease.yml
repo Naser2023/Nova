@@ -56,8 +56,10 @@ jobs:
           import pathlib
           for p in pathlib.Path('.').rglob('build.gradle.kts'):
               t = p.read_text()
-              if 'isMinifyEnabled = true' in t:
-                  p.write_text(t.replace('isMinifyEnabled = true', 'isMinifyEnabled = false'))
+              if 'isMinifyEnabled = true' in t or 'isShrinkResources = true' in t:
+                  t = t.replace('isMinifyEnabled = true', 'isMinifyEnabled = false')
+                  t = t.replace('isShrinkResources = true', 'isShrinkResources = false')
+                  p.write_text(t)
                   print('disabled R8 in', p)
           PY
 

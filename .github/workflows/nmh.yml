@@ -1,0 +1,64 @@
+name: Build Naser Media Hub
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/nmh.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch Naser Media Hub source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work
+          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'naser-media-hub-2.zip' --dir .
+          python3 -c "
+          import zipfile
+          zipfile.ZipFile('naser-media-hub-2.zip').extractall('work')
+          print('extracted')
+          "
+          ls work
+          ls work/NaserMediaHub
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build debug APK
+        working-directory: work/NaserMediaHub
+        run: |
+          touch local.properties
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          cp work/NaserMediaHub/app/build/outputs/apk/debug/*.apk dist/ || true
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nmh-apk
+          path: dist/*.apk
+
+      - name: Publish release with the APK
+        if: hashFiles('dist/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "nmh-${GITHUB_RUN_NUMBER}" --title "Naser Media Hub build ${GITHUB_RUN_NUMBER}" --notes "Naser Media Hub 0.6.0 debug APK" dist/*.apk

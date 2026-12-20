@@ -1,0 +1,80 @@
+name: Build NuvioMobile (full release)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/nuviofullrelease.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout patch files
+        uses: actions/checkout@v4
+
+      - name: Clone NuvioMobile 1.0.1
+        run: |
+          git clone --depth 1 --branch 1.0.1 https://github.com/NuvioMedia/NuvioMobile.git upstream
+          rm -rf upstream/.git
+
+      - name: Apply our patch
+        run: |
+          if [ -d patch/nuvio-full ]; then
+            cp -r patch/nuvio-full/. upstream/
+          fi
+          ls patch/nuvio-full 2>/dev/null || true
+
+      - name: Rebrand to Playtorrio
+        working-directory: upstream
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 rebrand.py
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Prepare runtime properties
+        working-directory: upstream
+        run: touch local.properties
+
+      - name: Build fullRelease APK
+        working-directory: upstream
+        run: ./gradlew :androidApp:assembleFullRelease -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist raw
+          cp upstream/androidApp/build/outputs/apk/full/release/*.apk raw/ || true
+          ls -la raw
+
+      - name: Sign APKs
+        run: |
+          keytool -genkeypair -keystore playtorrio.keystore -storepass playtorrio -keypass playtorrio -alias playtorrio -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Playtorrio, O=Playtorrio, C=TN" 2>/dev/null
+          for f in raw/*.apk; do
+            out="dist/$(basename "$f" | sed 's/-unsigned//')"
+            "$ANDROID_HOME"/build-tools/*/apksigner sign --ks playtorrio.keystore --ks-pass pass:playtorrio --key-pass pass:playtorrio --out "$out" "$f"
+            "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$out" | head -3
+          done
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: playtorrio-full-release
+          path: dist/*.apk
+
+      - name: Publish release with the APK
+        if: hashFiles('dist/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "playtorrio-release-${GITHUB_RUN_NUMBER}" --title "Playtorrio release build ${GITHUB_RUN_NUMBER}" --notes "Playtorrio 1.0.1 full release (signed)" dist/*.apk

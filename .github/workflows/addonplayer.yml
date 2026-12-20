@@ -43,6 +43,11 @@ jobs:
           for name in ['TorrentNative.kt', 'TorrentByteReader.kt', 'TorrentDataSource.kt', 'TorrentDownloadEngine.kt']:
               text = z.read(base + name).decode('utf-8')
               text = text.replace('package com.naser.mediahub.player', 'package com.addonplayer.app.torrent')
+              if name == 'TorrentDownloadEngine.kt':
+                  anchor = 'it.setEnableLsd(false)'
+                  if anchor in text:
+                      text = text.replace(anchor, anchor + chr(10) + '                it.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.enable_dht.swigValue(), true)')
+                  text = text.replace('withTimeoutOrNull(55_000)', 'withTimeoutOrNull(90_000)')
               (out / name).write_text(text, encoding='utf-8')
           print('torrent files copied')
           "

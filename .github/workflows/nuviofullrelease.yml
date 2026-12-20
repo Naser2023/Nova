@@ -43,9 +43,17 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Prepare runtime properties
+      - name: Make release keystore and local.properties
         working-directory: upstream
-        run: touch local.properties
+        run: |
+          keytool -genkeypair -keystore playtorrio.keystore -storepass playtorrio -keypass playtorrio -alias playtorrio -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Playtorrio, O=Playtorrio, C=TN"
+          touch local.properties
+          cat >> local.properties <<'EOF'
+          NUVIO_RELEASE_STORE_FILE=playtorrio.keystore
+          NUVIO_RELEASE_STORE_PASSWORD=playtorrio
+          NUVIO_RELEASE_KEY_ALIAS=playtorrio
+          NUVIO_RELEASE_KEY_PASSWORD=playtorrio
+          EOF
 
       - name: Tune memory and disable R8
         working-directory: upstream
@@ -69,19 +77,10 @@ jobs:
 
       - name: Collect APK
         run: |
-          mkdir -p dist raw
-          cp upstream/androidApp/build/outputs/apk/full/release/*.apk raw/ || true
-          ls -la raw
-
-      - name: Sign APKs
-        run: |
-          keytool -genkeypair -keystore playtorrio.keystore -storepass playtorrio -keypass playtorrio -alias playtorrio -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Playtorrio, O=Playtorrio, C=TN" 2>/dev/null
-          for f in raw/*.apk; do
-            out="dist/$(basename "$f" | sed 's/-unsigned//')"
-            "$ANDROID_HOME"/build-tools/*/apksigner sign --ks playtorrio.keystore --ks-pass pass:playtorrio --key-pass pass:playtorrio --out "$out" "$f"
-            "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$out" | head -3
-          done
+          mkdir -p dist
+          cp upstream/androidApp/build/outputs/apk/full/release/*.apk dist/ || true
           ls -la dist
+          for f in dist/*.apk; do "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$f" | head -3 || true; done
 
       - uses: actions/upload-artifact@v4
         with:

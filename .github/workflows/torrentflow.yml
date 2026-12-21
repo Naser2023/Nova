@@ -21,10 +21,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p work
-          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'torrentflow5.zip' --dir .
+          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'torrentflow6.zip' --dir .
           python3 -c "
           import zipfile
-          zipfile.ZipFile('torrentflow5.zip').extractall('work')
+          zipfile.ZipFile('torrentflow6.zip').extractall('work')
           print('extracted')
           "
           ls work
@@ -50,7 +50,6 @@ jobs:
           mkdir -p dist
           cp work/app/build/outputs/apk/debug/app-debug.apk dist/TorrentFlow-POCO-X7-Pro.apk
           ls -la dist
-          unzip -l dist/TorrentFlow-POCO-X7-Pro.apk | grep 'lib/arm64-v8a/' || true
 
       - uses: actions/upload-artifact@v4
         with:
@@ -63,4 +62,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "torrentflow-${GITHUB_RUN_NUMBER}" --title "TorrentFlow build ${GITHUB_RUN_NUMBER}" --notes "TorrentFlow 0.9.0 debug APK" dist/*.apk
+          gh release create "torrentflow-${GITHUB_RUN_NUMBER}" --title "TorrentFlow build ${GITHUB_RUN_NUMBER}" --notes "TorrentFlow 0.9.1: addon subtitles + CC button" dist/*.apk

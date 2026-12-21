@@ -1,0 +1,73 @@
+name: Build TorrentFlow
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/torrentflow.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch TorrentFlow source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work
+          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'torrentflow.zip' --dir .
+          python3 -c "
+          import zipfile
+          zipfile.ZipFile('torrentflow.zip').extractall('work')
+          print('extracted')
+          "
+          ls work
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build APK
+        working-directory: work
+        run: |
+          gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          cp work/app/build/outputs/apk/debug/app-debug.apk dist/TorrentFlow-POCO-X7-Pro.apk
+          ls -la dist
+          unzip -l dist/TorrentFlow-POCO-X7-Pro.apk | grep 'lib/arm64-v8a/' || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TorrentFlow-POCO-X7-Pro
+          path: dist/TorrentFlow-POCO-X7-Pro.apk
+          retention-days: 14
+
+      - name: Publish release with the APK
+        if: hashFiles('dist/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "torrentflow-${GITHUB_RUN_NUMBER}" --title "TorrentFlow build ${GITHUB_RUN_NUMBER}" --notes "TorrentFlow 0.7.0 debug APK" dist/*.apk

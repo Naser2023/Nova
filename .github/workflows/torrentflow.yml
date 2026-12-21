@@ -21,10 +21,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p work
-          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'torrentflow2.zip' --dir .
+          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'torrentflow3.zip' --dir .
           python3 -c "
           import zipfile
-          zipfile.ZipFile('torrentflow2.zip').extractall('work')
+          zipfile.ZipFile('torrentflow3.zip').extractall('work')
           print('extracted')
           "
           ls work

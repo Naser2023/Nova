@@ -1,0 +1,95 @@
+name: Build Playtorrio (1.1.0-beta.9)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/playtorrio-beta.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout patch files
+        uses: actions/checkout@v4
+
+      - name: Clone NuvioMobile 1.1.0-beta.9
+        run: |
+          git clone --depth 1 --branch 1.1.0-beta.9 https://github.com/NuvioMedia/NuvioMobile.git upstream
+          rm -rf upstream/.git
+
+      - name: Apply our patch
+        run: |
+          if [ -d patch/nuvio-full ]; then
+            cp -r patch/nuvio-full/. upstream/
+          fi
+          ls patch/nuvio-full 2>/dev/null || true
+
+      - name: Rebrand to Playtorrio
+        working-directory: upstream
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 rebrand.py
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Make release keystore and local.properties
+        working-directory: upstream
+        run: |
+          keytool -genkeypair -keystore playtorrio.keystore -storepass playtorrio -keypass playtorrio -alias playtorrio -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Playtorrio, O=Playtorrio, C=TN"
+          touch local.properties
+          cat >> local.properties <<'EOF'
+          NUVIO_RELEASE_STORE_FILE=playtorrio.keystore
+          NUVIO_RELEASE_STORE_PASSWORD=playtorrio
+          NUVIO_RELEASE_KEY_ALIAS=playtorrio
+          NUVIO_RELEASE_KEY_PASSWORD=playtorrio
+          EOF
+
+      - name: Tune memory and disable R8
+        working-directory: upstream
+        run: |
+          echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g" >> gradle.properties
+          echo "org.gradle.workers.max=2" >> gradle.properties
+          python3 - <<'PY'
+          import pathlib
+          for p in pathlib.Path('.').rglob('build.gradle.kts'):
+              t = p.read_text()
+              if 'isMinifyEnabled = true' in t or 'isShrinkResources = true' in t:
+                  t = t.replace('isMinifyEnabled = true', 'isMinifyEnabled = false')
+                  t = t.replace('isShrinkResources = true', 'isShrinkResources = false')
+                  p.write_text(t)
+                  print('disabled R8 in', p)
+          PY
+
+      - name: Build fullRelease APK
+        working-directory: upstream
+        run: ./gradlew :androidApp:assembleFullRelease -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          cp upstream/androidApp/build/outputs/apk/full/release/*.apk dist/ || true
+          ls -la dist
+          for f in dist/*.apk; do "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$f" | head -3 || true; done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: playtorrio-beta-release
+          path: dist/*.apk
+
+      - name: Publish release with the APK
+        if: hashFiles('dist/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "playtorrio-beta-${GITHUB_RUN_NUMBER}" --title "Playtorrio beta build ${GITHUB_RUN_NUMBER}" --notes "Playtorrio 1.1.0-beta.9 full release (signed)" dist/*.apk

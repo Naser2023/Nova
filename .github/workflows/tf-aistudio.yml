@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -21,10 +21,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p work
-          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'torrentflow11.zip' --dir .
+          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'torrentflow12.zip' --dir .
           python3 -c "
           import zipfile
-          zipfile.ZipFile('torrentflow11.zip').extractall('work')
+          zipfile.ZipFile('torrentflow12.zip').extractall('work')
           print('extracted')
           "
           ls -la work | head
@@ -34,6 +34,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Install NDK 29 and CMake 4.1.2
+        run: |
+          SDKMANAGER=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | $SDKMANAGER --licenses > /dev/null || true
+          $SDKMANAGER "ndk;29.0.14206865" "cmake;4.1.2"
+          echo "ndk.dir=$ANDROID_HOME/ndk/29.0.14206865" >> work/local.properties
+          echo "cmake.dir=$ANDROID_HOME/cmake/4.1.2" >> work/local.properties
+
+      - name: Prepare Nuvio Engine
+        working-directory: work
+        run: bash scripts/setup-nuvio-engine.sh
 
       - name: Make debug keystore if missing
         working-directory: work
@@ -51,13 +63,13 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          cp work/app/build/outputs/apk/debug/app-debug.apk dist/TorrentFlow-1.0.1.apk
+          cp work/app/build/outputs/apk/debug/app-debug.apk dist/TorrentFlow-Nuvio-Stage1.apk
           ls -la dist
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TorrentFlow-1.0.1
-          path: dist/TorrentFlow-1.0.1.apk
+          name: TorrentFlow-Nuvio-Stage1
+          path: dist/TorrentFlow-Nuvio-Stage1.apk
           retention-days: 14
 
       - name: Publish release
@@ -65,4 +77,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "torrentflow-ai-${GITHUB_RUN_NUMBER}" --title "TorrentFlow AI Studio build ${GITHUB_RUN_NUMBER}" --notes "TorrentFlow 1.0.1 debug APK" dist/*.apk
+          gh release create "torrentflow-nuvio-${GITHUB_RUN_NUMBER}" --title "TorrentFlow Nuvio Stage 1 build ${GITHUB_RUN_NUMBER}" --notes "TorrentFlow + Nuvio Engine Stage 1 debug APK" dist/*.apk

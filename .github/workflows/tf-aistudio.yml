@@ -71,12 +71,15 @@ jobs:
           mkdir -p stubs
           $AR rcs stubs/libjitterentropy.a
           $AR rcs stubs/libzstd.a
-          ls -la stubs
+          SYSROOT=$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib
+          for triple in aarch64-linux-android arm-linux-androideabi i686-linux-android x86_64-linux-android; do
+            sudo cp stubs/libjitterentropy.a stubs/libzstd.a $SYSROOT/$triple/
+          done
+          sudo chmod a+r $SYSROOT/*/libjitterentropy.a $SYSROOT/*/libzstd.a
+          ls -la $SYSROOT/aarch64-linux-android/ | grep -E 'jitter|zstd'
 
       - name: Build APK
         working-directory: work
-        env:
-          LIBRARY_PATH: /home/runner/work/Nova/Nova/work/stubs
         run: |
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
 

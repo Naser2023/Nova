@@ -45,7 +45,12 @@ jobs:
 
       - name: Prepare Nuvio Engine
         working-directory: work
-        run: bash scripts/setup-nuvio-engine.sh
+        run: |
+          bash scripts/setup-nuvio-engine.sh
+          ENGINE=third_party/nuvio-engine/platform/android/engine/build.gradle.kts
+          sed -i '/org\.jetbrains\.kotlin\.android/d' $ENGINE
+          sed -i '/org\.jetbrains\.kotlin\.android/d' settings.gradle.kts
+          head -15 $ENGINE
 
       - name: Make debug keystore if missing
         working-directory: work

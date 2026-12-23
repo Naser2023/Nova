@@ -68,17 +68,15 @@ jobs:
           chmod +x gradlew
           ./gradlew :prepareAndroidOpenSsl --no-daemon --stacktrace
           AR=$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
-          DEPS=third_party/nuvio-engine/platform/android/.deps/openssl-3.5.7/install
-          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
-            mkdir -p $DEPS/$abi/lib
-            for lib in libjitterentropy.a libzstd.a; do
-              [ -f $DEPS/$abi/lib/$lib ] || $AR rcs $DEPS/$abi/lib/$lib
-            done
-          done
-          ls -la $DEPS/arm64-v8a/lib | head
+          mkdir -p stubs
+          $AR rcs stubs/libjitterentropy.a
+          $AR rcs stubs/libzstd.a
+          ls -la stubs
 
       - name: Build APK
         working-directory: work
+        env:
+          LIBRARY_PATH: /home/runner/work/Nova/Nova/work/stubs
         run: |
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
 

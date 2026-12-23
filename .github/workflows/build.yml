@@ -41,12 +41,12 @@ jobs:
         run: |
           # His gradle.properties is tuned for a laptop (640 MB heap). R8 cannot run
           # in that on the runner, so the build machine gets its own memory settings.
-          printf '%s\n' \\
-            'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' \\
-            'org.gradle.parallel=true' \\
-            'org.gradle.caching=true' \\
-            'android.useAndroidX=true' \\
-            'android.nonTransitiveRClass=true' \\
+          printf '%s\n' \
+            'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' \
+            'org.gradle.parallel=true' \
+            'org.gradle.caching=true' \
+            'android.useAndroidX=true' \
+            'android.nonTransitiveRClass=true' \
             'kotlin.code.style=official' > work/Nova/gradle.properties
           cat work/Nova/gradle.properties
 

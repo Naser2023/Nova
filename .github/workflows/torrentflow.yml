@@ -21,10 +21,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p work
-          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'torrentflow8.zip' --dir .
+          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'torrentflow9.zip' --dir .
           python3 -c "
           import zipfile
-          zipfile.ZipFile('torrentflow8.zip').extractall('work')
+          zipfile.ZipFile('torrentflow9.zip').extractall('work')
           print('extracted')
           "
           ls work
@@ -62,4 +62,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "torrentflow-${GITHUB_RUN_NUMBER}" --title "TorrentFlow build ${GITHUB_RUN_NUMBER}" --notes "TorrentFlow 0.9.3 debug APK" dist/*.apk
+          gh release create "torrentflow-${GITHUB_RUN_NUMBER}" --title "TorrentFlow build ${GITHUB_RUN_NUMBER}" --notes "TorrentFlow 0.9.4 debug APK" dist/*.apk

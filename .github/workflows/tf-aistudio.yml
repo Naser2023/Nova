@@ -51,6 +51,8 @@ jobs:
           sed -i '/kotlin("android")/d' $ENGINE
           sed -i '/org\.jetbrains\.kotlin\.android/d' $ENGINE
           sed -i '/org\.jetbrains\.kotlin\.android/d' settings.gradle.kts
+          grep -q 'android.sourceset.disallowProvider' gradle.properties || echo 'android.sourceset.disallowProvider=false' >> gradle.properties
+          grep -q 'org.gradle.configuration-cache' gradle.properties || true
           head -12 $ENGINE
 
       - name: Make debug keystore if missing

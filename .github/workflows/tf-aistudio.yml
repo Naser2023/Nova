@@ -21,10 +21,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p work
-          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'torrentflow10.zip' --dir .
+          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'torrentflow11.zip' --dir .
           python3 -c "
           import zipfile
-          zipfile.ZipFile('torrentflow10.zip').extractall('work')
+          zipfile.ZipFile('torrentflow11.zip').extractall('work')
           print('extracted')
           "
           ls -la work | head
@@ -35,10 +35,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Make debug keystore
+      - name: Make debug keystore if missing
         working-directory: work
         run: |
-          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
       - name: Build APK
         working-directory: work
@@ -49,14 +51,13 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          find work -name '*.apk' -path '*debug*' | head
-          cp work/app/build/outputs/apk/debug/app-debug.apk dist/TorrentFlow-AIStudio.apk
+          cp work/app/build/outputs/apk/debug/app-debug.apk dist/TorrentFlow-1.0.1.apk
           ls -la dist
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TorrentFlow-AIStudio
-          path: dist/TorrentFlow-AIStudio.apk
+          name: TorrentFlow-1.0.1
+          path: dist/TorrentFlow-1.0.1.apk
           retention-days: 14
 
       - name: Publish release
@@ -64,4 +65,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "torrentflow-ai-${GITHUB_RUN_NUMBER}" --title "TorrentFlow AI Studio build ${GITHUB_RUN_NUMBER}" --notes "TorrentFlow AI Studio export debug APK" dist/*.apk
+          gh release create "torrentflow-ai-${GITHUB_RUN_NUMBER}" --title "TorrentFlow AI Studio build ${GITHUB_RUN_NUMBER}" --notes "TorrentFlow 1.0.1 debug APK" dist/*.apk

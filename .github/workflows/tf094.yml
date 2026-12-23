@@ -1,0 +1,61 @@
+name: Build TorrentFlow 0.9.4 fixed
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/tf094.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work
+          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'torrentflow13.zip' --dir .
+          python3 -c "
+          import zipfile
+          zipfile.ZipFile('torrentflow13.zip').extractall('work')
+          print('extracted')
+          "
+          ls -la work | head
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build APK
+        working-directory: work
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          cp work/app/build/outputs/apk/debug/app-debug.apk dist/TorrentFlow-0.9.4-fixed.apk
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TorrentFlow-0.9.4-fixed
+          path: dist/TorrentFlow-0.9.4-fixed.apk
+          retention-days: 14
+
+      - name: Publish release
+        if: hashFiles('dist/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "torrentflow-094-${GITHUB_RUN_NUMBER}" --title "TorrentFlow 0.9.4 fixed build ${GITHUB_RUN_NUMBER}" --notes "TorrentFlow 0.9.4 fixed debug APK" dist/*.apk

@@ -12,201 +12,54 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch Naser IPTV source from the release asset
+      - name: Fetch source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p work
-          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'naser-iptv-2.zip' --dir .
+          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'naseriptv15.zip' --dir .
           python3 -c "
           import zipfile
-          zipfile.ZipFile('naser-iptv-2.zip').extractall('work')
+          zipfile.ZipFile('naseriptv15.zip').extractall('work')
           print('extracted')
           "
-          ls work
+          ls -la work | head
 
-      - name: Restore launcher icons
-        run: |
-          python3 -m pip install --quiet pillow
-          python3 - <<'PY'
-          from PIL import Image, ImageDraw
-          from pathlib import Path
-          src = Image.open('work/app/src/main/res/drawable/naser_iptv_icon_1797597500952.jpg').convert('RGB')
-          sizes = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}
-          for dpi, s in sizes.items():
-              d = Path('work/app/src/main/res/mipmap-%s' % dpi)
-              d.mkdir(parents=True, exist_ok=True)
-              icon = src.resize((s, s), Image.LANCZOS)
-              icon.save(d / 'ic_launcher.png')
-              mask = Image.new('L', (s, s), 0)
-              ImageDraw.Draw(mask).ellipse([0, 0, s - 1, s - 1], fill=255)
-              rnd = Image.new('RGB', (s, s), (0, 0, 0))
-              rnd.paste(icon, (0, 0), mask)
-              rnd.save(d / 'ic_launcher_round.png')
-          print('icons restored')
-          PY
-
-      - name: Make debug keystore
-        run: |
-          keytool -genkeypair -v -keystore work/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-
-      - name: Player opens in landscape fullscreen and fills the screen
-        run: |
-          python3 - <<'PY'
-          import pathlib
-          p = pathlib.Path('work/app/src/main/java/com/example/ui/player/PlayerScreen.kt')
-          t = p.read_text()
-          a = 'var isLandscapeFullscreen by remember { mutableStateOf(false) }'
-          assert t.count(a) == 1
-          t = t.replace(a, 'var isLandscapeFullscreen by remember { mutableStateOf(true) }')
-          b = '    val activity = remember(context) { context.findActivity() }'
-          assert t.count(b) == 1
-          ins = b + chr(10) + chr(10) + '    LaunchedEffect(activity) {' + chr(10) + '        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE' + chr(10) + '    }'
-          t = t.replace(b, ins)
-          c = 'isLandscapeFullscreen -> toggleLandscapeFullscreen()'
-          assert t.count(c) == 1
-          t = t.replace(c, 'isLandscapeFullscreen -> exitPlayer()')
-          p.write_text(t)
-          m = pathlib.Path('work/app/src/main/java/com/example/ui/player/PlayerModels.kt')
-          s = m.read_text()
-          d = 'val resizeMode: ResizeModeOption = ResizeModeOption.FIT,'
-          assert s.count(d) == 1
-          print('player patch applied')
-          PY
-
-      - name: Add rotate button in the player
-        run: |
-          python3 - <<'PY'
-          import pathlib
-          p = pathlib.Path('work/app/src/main/java/com/example/ui/player/PlayerScreen.kt')
-          t = p.read_text()
-          imp = 'import androidx.compose.material.icons.rounded.Fullscreen' + chr(10)
-          assert t.count(imp) == 1
-          t = t.replace(imp, imp + 'import androidx.compose.material.icons.rounded.ScreenRotation' + chr(10))
-          anch = '                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {'
-          assert t.count(anch) == 1
-          nl = chr(10)
-          s = ' ' * 32
-          btn = (
-            'IconButton(' + nl +
-            s + 'onClick = ::toggleLandscapeFullscreen,' + nl +
-            s + 'modifier = Modifier.testTag("player_rotate_button"),' + nl +
-            '                                ) {' + nl +
-            '                                    Icon(' + nl +
-            '                                        imageVector = Icons.Rounded.ScreenRotation,' + nl +
-            '                                        contentDescription = localizedString(R.string.player_fullscreen_toggle),' + nl +
-            '                                        tint = Color.White,' + nl +
-            '                                    )' + nl +
-            '                                }' + nl + nl
-          )
-          t = t.replace(anch, btn + anch)
-          p.write_text(t)
-          print('rotate button added')
-          PY
-
-      - name: Lenient Xtream JSON parsing
-        run: |
-          python3 - <<'PY'
-          import pathlib
-          p = pathlib.Path('work/app/src/main/java/com/example/core/network/NetworkModule.kt')
-          s = p.read_text()
-          old = '            .add(LenientPrimitiveAdapterFactory)\n            .addLast(KotlinJsonAdapterFactory())'
-          new = '            .add(LenientPrimitiveAdapterFactory)\n            .add(LenientStructureAdapterFactory)\n            .addLast(KotlinJsonAdapterFactory())'
-          assert s.count(old) == 1
-          s = s.replace(old, new)
-          assert 'LenientStructureAdapterFactory :' not in s
-          s += '''
-
-          /**
-           * Xtream panels (PHP) answer `[]` where an object is expected (`"info": []`, `"episodes": []`) and
-           * sometimes a string or null where a list is expected. Without this, one odd field fails the whole sync.
-           * Lists/maps fall back to empty, and Xtream model objects fall back to null.
-           */
-          object LenientStructureAdapterFactory : JsonAdapter.Factory {
-              override fun create(
-                  type: java.lang.reflect.Type,
-                  annotations: MutableSet<out Annotation>,
-                  moshi: Moshi,
-              ): JsonAdapter<*>? {
-                  if (annotations.isNotEmpty()) return null
-                  val raw = com.squareup.moshi.Types.getRawType(type)
-                  return when {
-                      List::class.java.isAssignableFrom(raw) -> {
-                          val delegate = moshi.nextAdapter<Any>(this, type, annotations)
-                          TolerantAdapter(delegate, JsonReader.Token.BEGIN_ARRAY, emptyList<Any>())
-                      }
-                      Map::class.java.isAssignableFrom(raw) -> {
-                          val delegate = moshi.nextAdapter<Any>(this, type, annotations)
-                          TolerantAdapter(delegate, JsonReader.Token.BEGIN_OBJECT, emptyMap<Any, Any>())
-                      }
-                      raw.name.startsWith("com.example.data.remote.xtream.") -> {
-                          val delegate = moshi.nextAdapter<Any>(this, type, annotations)
-                          TolerantAdapter(delegate, JsonReader.Token.BEGIN_OBJECT, null)
-                      }
-                      else -> null
-                  }
-              }
-          }
-
-          private class TolerantAdapter<T>(
-              private val delegate: JsonAdapter<T>,
-              private val expected: JsonReader.Token,
-              private val fallback: T?,
-          ) : JsonAdapter<T>() {
-              override fun fromJson(reader: JsonReader): T? {
-                  if (reader.peek() != expected) {
-                      reader.skipValue()
-                      return fallback
-                  }
-                  return try {
-                      delegate.fromJson(reader)
-                  } catch (e: Exception) {
-                      fallback
-                  }
-              }
-
-              override fun toJson(writer: JsonWriter, value: T?) {
-                  delegate.toJson(writer, value)
-              }
-          }
-          '''
-          p.write_text(s)
-          print('xtream lenient adapter applied')
-          PY
-
-      - name: Set up Java
-        uses: actions/setup-java@v5
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: "17"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
 
-      - name: Build debug APK
+      - name: Build APK
         working-directory: work
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Collect APK
         run: |
           mkdir -p dist
-          cp work/app/build/outputs/apk/debug/*.apk dist/ || true
-          cp work/app/build/outputs/apk/release/*.apk dist/ || true
+          cp work/app/build/outputs/apk/debug/app-debug.apk dist/NaserIPTV.apk
           ls -la dist
 
       - uses: actions/upload-artifact@v4
         with:
-          name: naser-iptv-apk
-          path: dist/*.apk
+          name: NaserIPTV
+          path: dist/NaserIPTV.apk
+          retention-days: 14
 
-      - name: Publish release with the APK
+      - name: Publish release
         if: hashFiles('dist/*.apk') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "naseriptv-${GITHUB_RUN_NUMBER}" --title "Naser IPTV build ${GITHUB_RUN_NUMBER}" --notes "Naser IPTV: FIT default (no crop)" dist/*.apk
+          gh release create "naseriptv-${GITHUB_RUN_NUMBER}" --title "Naser IPTV build ${GITHUB_RUN_NUMBER}" --notes "Naser IPTV debug APK" dist/*.apk

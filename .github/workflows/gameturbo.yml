@@ -1,0 +1,65 @@
+name: Build GameTurbo
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/gameturbo.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work
+          gh release download naseriptv-src-1 --repo Naser2023/Nova --pattern 'gameturbo.zip' --dir .
+          python3 -c "
+          import zipfile
+          zipfile.ZipFile('gameturbo.zip').extractall('work')
+          print('extracted')
+          "
+          ls -la work | head
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build APK
+        working-directory: work
+        run: |
+          gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          cp work/app/build/outputs/apk/debug/app-debug.apk dist/GameTurbo.apk
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameTurbo
+          path: dist/GameTurbo.apk
+          retention-days: 14
+
+      - name: Publish release
+        if: hashFiles('dist/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "gameturbo-${GITHUB_RUN_NUMBER}" --title "GameTurbo build ${GITHUB_RUN_NUMBER}" --notes "GameTurbo debug APK" dist/*.apk
